@@ -173,15 +173,18 @@ func qwenTuning() *ASRTuning {
 }
 
 // fastTuning is qwenTuning with the dictionary's 30 most recently changed
-// terms at most, and earlier VAD-paused piece finalization (PiecesAfter=20s)
-// so 20–40s local dictations lock completed stretches before Stop.
+// terms at most, and earlier VAD-paused piece finalization (PiecesAfter=15s,
+// pieces of 8–18s) so 15–40s local dictations lock completed stretches
+// before Stop. UTTER.md: against 20s/10–25s, Stop to text 0.46 → 0.30 s
+// (median, live clean-up on) with the texts within 0.95 of 20s's; 12s
+// changed a 24s recording's text more (0.93).
 func fastTuning() *ASRTuning {
 	t := qwenTuning()
 	t.ContextTerms = 30
-	t.PiecesAfter = 20 * time.Second
-	t.PieceMin = 10 * time.Second
-	t.PieceSeconds = 15 * time.Second
-	t.PieceMax = 25 * time.Second
+	t.PiecesAfter = 15 * time.Second
+	t.PieceMin = 8 * time.Second
+	t.PieceSeconds = 12 * time.Second
+	t.PieceMax = 18 * time.Second
 	return t
 }
 

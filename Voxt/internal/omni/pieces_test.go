@@ -727,3 +727,14 @@ func TestLongestPause(t *testing.T) {
 		}
 	}
 }
+
+// TestFastTuningPieces: asr.fast locks pieces from 15 s, 8–18 s each
+// (UTTER.md's measurement); 20 s left a 16.5 s dictation and the tail of
+// longer ones to the Final after Stop.
+func TestFastTuningPieces(t *testing.T) {
+	got := fastTuning()
+	want := [4]time.Duration{15 * time.Second, 8 * time.Second, 12 * time.Second, 18 * time.Second}
+	if have := [4]time.Duration{got.PiecesAfter, got.PieceMin, got.PieceSeconds, got.PieceMax}; have != want {
+		t.Fatalf("asr.fast pieces %v, want %v", have, want)
+	}
+}
