@@ -1,0 +1,11 @@
+# Exclude upstream sglang-omni monorepo paths from GitHub language stats
+sglang_omni/** linguist-vendored
+sglang_omni_mlx/** linguist-vendored
+sglang_omni_router/** linguist-vendored
+benchmarks/** linguist-vendored
+docker/** linguist-vendored
+docs/** linguist-vendored
+examples/** linguist-vendored
+playground/** linguist-vendored
+scripts/** linguist-vendored
+tests/** linguist-vendored
