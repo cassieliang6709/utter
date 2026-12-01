@@ -390,7 +390,8 @@ func TestLiveFinalWhenTheSocketStalls(t *testing.T) {
 	}}
 	defer func() { loopback = old }()
 	f := newFake(t, omnitest.Opts{Text: "最终文本", LiveStall: true}, nil)
-	a := f.asr(t, ASRFast)
+	// No pieces: the stall, not the piece policy, is what this test is about.
+	a := f.asr(t, ASRFast).WithPieces(Pieces{After: -1})
 	st, err := a.Open(context.Background(), asr.StreamRequest{SampleRate: 16000})
 	if err != nil {
 		t.Fatal(err)

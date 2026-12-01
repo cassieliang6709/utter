@@ -107,6 +107,12 @@ This table lists every `VOXTNEW_*` variable that the Go code, the Swift helper o
 | `VOXTNEW_LATENCY_SKIP_SWITCH` | `1` measures only cold and warm, without loading the second speech model on memory-constrained machines. | Unset: cold, warm and switch |
 | `VOXTNEW_LATENCY_SPEAK` | How long a latency test session records after its first speech. | `2s` |
 | `VOXTNEW_LEGACY_HOME` | Home directory where the import of Voxt 1.x data looks, for tests that run the app with a fake home. | Unset: the real home |
+| `VOXTNEW_LIVELOCAL` | `1` runs `TestMacE2ELiveLocal`, Utter's Stop-to-text measurement (UTTER.md), on a Mac with `VOXTNEW_MAC_E2E=1`. | Unset: the test skips |
+| `VOXTNEW_LIVELOCAL_ENHANCE` | `0` runs the live-local measurement without the language model. | Unset: the settings' own |
+| `VOXTNEW_LIVELOCAL_PIECES` | Piece policy of the live-local measurement, `after/min/target/max` in seconds (`-1/0/0/0`: no pieces). | Unset: the model's own |
+| `VOXTNEW_LIVELOCAL_ROUNDS` | Number of rounds of the live-local measurement. | `1` |
+| `VOXTNEW_LIVELOCAL_SETTINGS` | Settings JSON of the live-local measurement (the app's `settings:app` document). | Required |
+| `VOXTNEW_LIVELOCAL_WAVS` | Directory of the recordings the live-local measurement plays. | Required |
 | `VOXTNEW_LIVE_RELEASES` | Any value runs `TestReleaseLive`, which asks api.github.com, read-only, for the newest release as the GitHub update check does. Run it by hand after changing that check (`updates_github.go`). | Unset: the test skips |
 | `VOXTNEW_MAC` | Any value runs the tests that use real macOS services (Keychain, permissions, app activation). | Unset: these tests skip |
 | `VOXTNEW_MAC_E2E` | `1` runs the headless end-to-end tests on a real Mac. | Unset: the tests skip |
