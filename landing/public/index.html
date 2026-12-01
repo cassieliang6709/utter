@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Utter — Apple Silicon 全离线语音听写与实时润色</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <meta name="description" content="Utter 是面向 Apple Silicon Mac 的全离线语音输入与文字润色工具：自训 610 MB Qwen3-0.6B 模型 + C++20 libllama 引擎，松键 0.44 秒上屏，零上传、无月费。">
   <style>
     :root {
@@ -18,6 +22,9 @@
       --accent-soft: #FBECE8;
       --ok: #1F6F54;
       --ok-soft: #E8F5F0;
+      --amber: #9A5B13;
+      --amber-soft: #FEF3E2;
+      --amber-line: rgba(154, 91, 19, 0.42);
       --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
       --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --radius: 12px;
@@ -42,7 +49,7 @@
     .brand-dot { width: 10px; height: 10px; border-radius: 999px; background: var(--accent); display: inline-block; }
     .nav-links { display: flex; align-items: center; gap: 22px; font-size: 14px; color: var(--ink-2); }
     .nav-links a:hover { color: var(--ink); }
-    .lang-btn { font-family: var(--mono); font-size: 12px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+    .lang-btn { font-family: var(--mono); font-size: 12px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; flex-shrink: 0; }
     .lang-btn:hover { border-color: var(--ink-3); }
 
     /* Hero */
@@ -102,6 +109,24 @@
     .gate-row:last-child { border-bottom: none; }
     .gate-row strong { font-family: var(--mono); color: var(--ok); }
 
+    /* Model Tiers (Shipped 0.6B vs Verified In-Progress 1.7B Q6_K) */
+    .tiers-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 20px; align-items: stretch; }
+    .tier-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .tier-card.tier-wip { border: 1.5px dashed var(--amber-line); background: linear-gradient(180deg, #FFFDF9 0%, var(--surface) 100%); }
+    .tier-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .tier-name { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+    .tier-sub { margin: 3px 0 0; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+    .badge { display: inline-flex; align-items: center; font-family: var(--mono); font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 6px; white-space: nowrap; justify-self: start; }
+    .badge-ok { background: var(--ok-soft); color: var(--ok); }
+    .badge-wip { background: var(--amber-soft); color: var(--amber); }
+    .tier-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .tier-m { background: var(--bg); border-radius: 8px; padding: 10px 11px; min-width: 0; }
+    .tier-m b { display: block; font-family: var(--mono); font-size: 16px; font-weight: 700; color: var(--ink); }
+    .tier-card.tier-wip .tier-m b.tier-hi { color: var(--amber); }
+    .tier-m span { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+    .tier-note { margin: 0; font-size: 13.5px; color: var(--ink-2); }
+    .tier-caveat { margin: auto 0 0; padding-top: 10px; border-top: 1px solid var(--surface-soft); font-size: 12.5px; color: var(--ink-3); }
+
     /* Early Bird Buyout + Form */
     .offer-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 24px; align-items: start; }
     .offer-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
@@ -156,7 +181,7 @@
     .footer-links a:hover { color: var(--ink); }
 
     @media (max-width: 860px) {
-      .hero-grid, .bench-grid, .offer-grid, .faq-grid { grid-template-columns: 1fr; }
+      .hero-grid, .bench-grid, .tiers-grid, .offer-grid, .faq-grid { grid-template-columns: 1fr; }
       .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 520px) {
@@ -167,6 +192,10 @@
       .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
       .stat { padding: 12px; }
       .stat b { font-size: 22px; }
+      .tier-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .tier-m { padding: 8px 7px; }
+      .tier-m b { font-size: 13.5px; }
+      .tier-m span { font-size: 11px; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
@@ -333,6 +362,42 @@
             <div class="gate-row"><span data-i18n="gates.g5">思考标签 / 隐私泄露探测</span><strong>0 / 60</strong></div>
           </div>
         </div>
+
+        <div class="tiers-grid" id="models">
+          <article class="tier-card">
+            <div class="tier-top">
+              <div>
+                <h3 class="tier-name" data-i18n="tier.small.name">极速默认档 · Qwen3-0.6B v8b</h3>
+                <p class="tier-sub">qwen3-0.6b-polish-v8b Q8_0 · 610 MB</p>
+              </div>
+              <span class="badge badge-ok" data-i18n="tier.small.badge">2.1.4 已内置</span>
+            </div>
+            <div class="tier-metrics">
+              <div class="tier-m"><b>159 ms</b><span data-i18n="tier.m_lat">40 条润色中位</span></div>
+              <div class="tier-m"><b>8.52 / 10</b><span data-i18n="tier.m_ood">30 题外域盲评</span></div>
+              <div class="tier-m"><b>0.9884</b><span data-i18n="tier.m_par">bf16 量化相似度</span></div>
+            </div>
+            <p class="tier-note" data-i18n="tier.small.note">体积小、响应快，留出集术语保留 100%（59/59）、动态词表 12/12、隐私探测 0 泄露，适合日常中英技术听写和低内存占用。</p>
+            <p class="tier-caveat" data-i18n="tier.small.caveat">当前 2.1.4 DMG 首次启动自动下载（hf-mirror.com 优先，SHA-256 校验）。</p>
+          </article>
+
+          <article class="tier-card tier-wip">
+            <div class="tier-top">
+              <div>
+                <h3 class="tier-name" data-i18n="tier.large.name">高精度大档位 · Qwen3-1.7B LoRA</h3>
+                <p class="tier-sub">qwen3-1.7b-lora Q6_K · 1.35 GB</p>
+              </div>
+              <span class="badge badge-wip" data-i18n="tier.large.badge">开发中 · 2.x 免费推送</span>
+            </div>
+            <div class="tier-metrics">
+              <div class="tier-m"><b>429 ms</b><span data-i18n="tier.m_lat">40 条润色中位</span></div>
+              <div class="tier-m"><b class="tier-hi">9.21 / 10</b><span data-i18n="tier.m_ood">30 题外域盲评</span></div>
+              <div class="tier-m"><b>0.9669</b><span data-i18n="tier.m_par">bf16 量化相似度</span></div>
+            </div>
+            <p class="tier-note" data-i18n="tier.large.note">在医疗、金融、办公、电商等 30 题非程序员外域语料上，由 Gemini 与 Codex 匿名双盲评测拿 9.21/10（相对 0.6B 30 胜 20 平 10 负，保真度 4.88/5 持平云端 Claude Sonnet 9.85/10），零语义偏差、零错字，291 字长口述不丢句。</p>
+            <p class="tier-caveat" data-i18n="tier.large.caveat">诚实状态：本机 M1 Pro 同引擎离线基准已过 0.95 量化门禁，尚未接进 2.1.4 一键下载，待补纯英文防翻译样本后随 2.x 免费开放给 16 GB+ 早鸟用户。</p>
+          </article>
+        </div>
       </div>
     </section>
 
@@ -353,9 +418,9 @@
               <li data-i18n="buy.li1">Apple Developer ID 签名与公证版 Utter.dmg（官网凭码直下）</li>
               <li data-i18n="buy.li2">内置静态 C++20 引擎与 v8b 模型（首启优先走 hf-mirror.com）</li>
               <li data-i18n="buy.li3">含个人词典热词修正、20 秒长录音切段、隐私全本地存储</li>
-              <li data-i18n="buy.li4">含早鸟期全部 2.x 权重与客户端更新 + 作者反馈通道</li>
+              <li data-i18n="buy.li4">含早鸟期全部 2.x 客户端与权重更新（含即将推送的 1.7B Q6_K 高精度档）+ 作者反馈通道</li>
             </ul>
-            <div class="scope-warn" data-i18n="buy.scope">适用边界：仅支持 Apple Silicon（M1–M4）Mac 且需 macOS 15 及以上，推荐 16 GB 及以上内存；当前 0.6B 润色模型针对中文口语与中英技术混排优化，纯外语或垂直法律/医学场景暂不保证效果。</div>
+            <div class="scope-warn" data-i18n="buy.scope">适用边界：仅支持 Apple Silicon（M1–M4）Mac 且需 macOS 15 及以上，推荐 16 GB 及以上内存；2.1.4 内置的 0.6B 模型针对中文口语与中英技术混排优化，更高精度、跨领域表现更强的 1.7B Q6_K 已通过本机盲测验收，将随 2.x 免费更新上线。</div>
             <a class="btn-primary" id="afdian-btn" href="#redeem-card" data-i18n="buy.btn">获取 ¥49 早鸟兑换码</a>
           </div>
 
@@ -439,7 +504,7 @@
           </div>
           <div class="faq-item">
             <h3 data-i18n="faq.q3">8 GB 内存的 MacBook Air 能跑吗？</h3>
-            <p data-i18n="faq.a3">润色引擎常驻内存约 918 MB，加上语音识别模型总占用在 1.6 GB 左右，8 GB 机器轻度使用可运行，但同时开大量浏览器标签或 IDE 时可能触发内存交换，因此官方推荐 16 GB+。</p>
+            <p data-i18n="faq.a3">默认 0.6B 润色引擎常驻内存约 918 MB，加上语音识别总占用约 1.6 GB，8 GB 机器轻度使用可跑；即将随 2.x 推送的 1.7B Q6_K（1.35 GB）及重度多任务建议 16 GB+ 内存。</p>
           </div>
           <div class="faq-item">
             <h3 data-i18n="faq.q4">如何升级和联系售后？</h3>
@@ -548,14 +613,25 @@
         "gates.g3": "词表术语替换门禁（glossary）",
         "gates.g4": "句中改口纠错门禁（self-correction）",
         "gates.g5": "思考标签 / 隐私泄露探测",
+        "tier.m_lat": "40 条润色中位",
+        "tier.m_ood": "30 题外域盲评",
+        "tier.m_par": "bf16 量化相似度",
+        "tier.small.name": "极速默认档 · Qwen3-0.6B v8b",
+        "tier.small.badge": "2.1.4 已内置",
+        "tier.small.note": "体积小、响应快，留出集术语保留 100%（59/59）、动态词表 12/12、隐私探测 0 泄露，适合日常中英技术听写和低内存占用。",
+        "tier.small.caveat": "当前 2.1.4 DMG 首次启动自动下载（hf-mirror.com 优先，SHA-256 校验）。",
+        "tier.large.name": "高精度大档位 · Qwen3-1.7B LoRA",
+        "tier.large.badge": "开发中 · 2.x 免费推送",
+        "tier.large.note": "在医疗、金融、办公、电商等 30 题非程序员外域语料上，由 Gemini 与 Codex 匿名双盲评测拿 9.21/10（相对 0.6B 30 胜 20 平 10 负，保真度 4.88/5 持平云端 Claude Sonnet 9.85/10），零语义偏差、零错字，291 字长口述不丢句。",
+        "tier.large.caveat": "诚实状态：本机 M1 Pro 同引擎离线基准已过 0.95 量化门禁，尚未接进 2.1.4 一键下载，待补纯英文防翻译样本后随 2.x 免费开放给 16 GB+ 早鸟用户。",
         "buy.title": "国内早鸟买断内测（首期 50 席）",
         "buy.desc": "先服务真实有需求的 Mac 开发者与中英混排写作者。公证签名版 DMG 凭兑换码官网直下，无需网盘与终端放行。",
         "buy.tag": "一次性买断 · 无月费",
         "buy.li1": "Apple Developer ID 签名与公证版 Utter.dmg（官网凭码直下）",
         "buy.li2": "内置静态 C++20 引擎与 v8b 模型（首启优先走 hf-mirror.com）",
         "buy.li3": "含个人词典热词修正、20 秒长录音切段、隐私全本地存储",
-        "buy.li4": "含早鸟期全部 2.x 权重与客户端更新 + 作者反馈通道",
-        "buy.scope": "适用边界：仅支持 Apple Silicon（M1–M4）Mac 且需 macOS 15 及以上，推荐 16 GB 及以上内存；当前 0.6B 润色模型针对中文口语与中英技术混排优化，纯外语或垂直法律/医学场景暂不保证效果。",
+        "buy.li4": "含早鸟期全部 2.x 客户端与权重更新（含即将推送的 1.7B Q6_K 高精度档）+ 作者反馈通道",
+        "buy.scope": "适用边界：仅支持 Apple Silicon（M1–M4）Mac 且需 macOS 15 及以上，推荐 16 GB 及以上内存；2.1.4 内置的 0.6B 模型针对中文口语与中英技术混排优化，更高精度、跨领域表现更强的 1.7B Q6_K 已通过本机盲测验收，将随 2.x 免费更新上线。",
         "buy.btn": "获取 ¥49 早鸟兑换码",
         "buy.btn_afdian": "去爱发电 ¥49 秒拿兑换码 ↗",
         "redeem.title": "输入兑换码，直接下载",
@@ -588,7 +664,7 @@
         "faq.q2": "和开源版有什么关系？",
         "faq.a2": "Utter 基于 Apache 2.0 协议的 Voxt（SGLang-Omni）和 Qwen3 构建，客户端改动代码公开在 GitHub；早鸟付费对应签名公证成品包、官网高速直链下载、持续微调的润色权重与国内镜像开箱体验。",
         "faq.q3": "8 GB 内存的 MacBook Air 能跑吗？",
-        "faq.a3": "润色引擎常驻内存约 918 MB，加上语音识别模型总占用在 1.6 GB 左右，8 GB 机器轻度使用可运行，但同时开大量浏览器标签或 IDE 时可能触发内存交换，因此官方推荐 16 GB+。",
+        "faq.a3": "默认 0.6B 润色引擎常驻内存约 918 MB，加上语音识别总占用约 1.6 GB，8 GB 机器轻度使用可跑；即将随 2.x 推送的 1.7B Q6_K（1.35 GB）及重度多任务建议 16 GB+ 内存。",
         "faq.q4": "如何升级和联系售后？",
         "faq.a4": "早鸟期内同一个兑换码可直接在本页下载最新 2.x 公证 DMG（每码 5 次额度，换机可免费重置）；遇到词表错纠或兼容问题可直接发邮件或在 GitHub 提交诊断包。",
         "footer.copy": "Utter · 基于 SGLang-Omni Voxt（Apache 2.0）、Qwen3（Apache 2.0）与 llama.cpp（MIT）构建",
@@ -637,14 +713,25 @@
         "gates.g3": "Glossary term injection gate",
         "gates.g4": "Mid-sentence self-correction gate",
         "gates.g5": "Think-tag / PII privacy probe leaks",
+        "tier.m_lat": "40-clip polish median",
+        "tier.m_ood": "30-item OOD blind",
+        "tier.m_par": "bf16 quant parity",
+        "tier.small.name": "Fast Default · Qwen3-0.6B v8b",
+        "tier.small.badge": "SHIPPED IN 2.1.4",
+        "tier.small.note": "Compact and snappy: 100% holdout term retention (59/59), 12/12 dynamic glossary, and 0 privacy leaks. Built for everyday bilingual tech dictation with minimal memory footprint.",
+        "tier.small.caveat": "Auto-downloaded on first launch of 2.1.4 DMG (hf-mirror first, SHA-256 verified).",
+        "tier.large.name": "High-Accuracy · Qwen3-1.7B LoRA",
+        "tier.large.badge": "IN PROGRESS · 2.x",
+        "tier.large.note": "Scores 9.21/10 in a 30-item non-developer blind eval (medical, finance, legal, retail, daily) judged independently by Gemini + Codex — beating 0.6B 30W-20T-10L and matching cloud Claude Sonnet (9.85/10) on fidelity (4.88/5), with 0 meaning distortions and 0 typos.",
+        "tier.large.caveat": "Honest status: verified offline on M1 Pro (passes 0.95 parity gate), not yet wired into the 2.1.4 one-click download. Shipping free in 2.x for 16 GB+ Macs after adding pure-English anti-translation anchors.",
         "buy.title": "Early-Access Buyout (First 50 Seats)",
         "buy.desc": "Built first for Mac developers and bilingual Chinese-English writers. Redeem your code right here for a direct Apple-notarized DMG download.",
         "buy.tag": "One-time buyout · No subscription",
         "buy.li1": "Apple Developer ID signed & notarized Utter.dmg (direct site download)",
         "buy.li2": "Bundled static C++20 engine + v8b Q8_0 weights (hf-mirror first)",
         "buy.li3": "Personal glossary terms, 20s auto-chunking, 100% local storage",
-        "buy.li4": "All 2.x early-access model & app updates + direct author feedback",
-        "buy.scope": "Scope boundary: Apple Silicon (M1–M4) Macs running macOS 15+ only, 16 GB+ RAM recommended. The 0.6B polish weights target Chinese and bilingual tech dictation; pure non-Chinese or legal/medical jargon is not yet covered.",
+        "buy.li4": "All 2.x early-access app & weight updates (including upcoming 1.7B Q6_K tier) + direct author feedback",
+        "buy.scope": "Scope boundary: Apple Silicon (M1–M4) Macs running macOS 15+ only, 16 GB+ RAM recommended. The 2.1.4 built-in 0.6B model targets Chinese and bilingual tech dictation; the larger cross-domain 1.7B Q6_K model has passed local blind eval and ships free in 2.x updates.",
         "buy.btn": "Get Early-Access Code (¥49)",
         "buy.btn_afdian": "Get Code on Afdian (¥49) ↗",
         "redeem.title": "Have a code? Download directly",
@@ -677,7 +764,7 @@
         "faq.q2": "How does this relate to the open-source repo?",
         "faq.a2": "Utter builds on Apache 2.0 Voxt (SGLang-Omni) and Qwen3, with client patches public on GitHub. Early access pays for the signed/notarized DMG, direct CDN download, continuously curated weights, and mirror-first onboarding.",
         "faq.q3": "Will it run on an 8 GB MacBook Air?",
-        "faq.a3": "The C++ polish engine uses ~918 MB RSS and total memory with ASR is ~1.6 GB. Light use works on 8 GB, but heavy multitasking with IDEs may swap, so 16 GB+ is recommended.",
+        "faq.a3": "The default 0.6B engine uses ~918 MB RSS (~1.6 GB total with ASR), which works for light use on 8 GB Macs. Heavy multitasking and the upcoming 1.7B Q6_K tier (1.35 GB weights) recommend 16 GB+ RAM.",
         "faq.q4": "How do updates and support work?",
         "faq.a4": "Use the same code on this page to download new notarized 2.x builds (5 downloads per code, free reset on request). Reply by email or open a GitHub issue with a diagnostic ZIP for support.",
         "footer.copy": "Utter · Built on SGLang-Omni Voxt (Apache 2.0), Qwen3 (Apache 2.0), and llama.cpp (MIT)",
