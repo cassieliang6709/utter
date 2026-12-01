@@ -34,6 +34,8 @@ htmlcov/
 *.txt
 # Build definitions are sources, not logs.
 !CMakeLists.txt
+!Voxt/THIRD_PARTY_LICENSES.txt
+!voxt-polish/prompts/*.txt
 # Frozen judge prompts are hashed benchmark assets.
 !benchmarks/duplex/semantic/*.txt
 output.wav

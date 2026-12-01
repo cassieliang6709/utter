@@ -157,7 +157,7 @@ func (a *app) pillModeNow(main overlayMode) overlayMode {
 // sessionOverlayWindowOptions leaves StateKey empty because the pill and
 // card share this window; restored bounds would move the next mode.
 func sessionOverlayWindowOptions(frame mygo.Rectangle, content mygo.Content) mygo.WindowOptions {
-	opts := cardWindowOptions("Voxt", frame.Width, frame.Height, content)
+	opts := cardWindowOptions(utterAppName, frame.Width, frame.Height, content)
 	opts.Vibrancy = mygo.VibrancyHUD
 	opts.X, opts.Y = frame.X, frame.Y
 	return opts

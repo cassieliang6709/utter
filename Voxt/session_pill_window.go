@@ -105,7 +105,7 @@ func (a *app) pillOverlaySync(main overlayMode) {
 // takes the front, so it also shows over another app's full screen, where
 // macOS shows no ordinary window of an app with a Dock icon.
 func pillWindowOptions(frame mygo.Rectangle, content mygo.Content) mygo.WindowOptions {
-	opts := floatingWindowOptions("Voxt", frame.Width, frame.Height, content)
+	opts := floatingWindowOptions(utterAppName, frame.Width, frame.Height, content)
 	opts.Vibrancy = mygo.VibrancyHUD
 	return opts
 }

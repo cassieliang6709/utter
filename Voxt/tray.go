@@ -179,7 +179,7 @@ func (a *app) trayToolTip() string {
 	if a.sess.State.Live() {
 		return i18n.T("Transcribing")
 	}
-	return "Voxt"
+	return utterAppName
 }
 
 // trayItems are the menu's items.

@@ -59,7 +59,7 @@ func readerName(read historyapi.Read) string {
 var historyCommandPath = func() string {
 	executable, err := os.Executable()
 	if err != nil {
-		return "Voxt"
+		return utterAppName
 	}
 	return executable
 }

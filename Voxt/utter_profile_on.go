@@ -7,4 +7,8 @@ package main
 //   - Speech models lock to asr.fast (Qwen3-ASR 0.6B 4bit) + Silero VAD.
 //   - Settings hide cloud updater, remote LLM APIs, unused feature toggles/shortcuts,
 //     and auto-model pickers on Transcribe.
-const utterLockedUI = true
+const (
+	utterLockedUI = true
+	utterAppName  = "Utter"
+	utterRepoURL  = "https://github.com/cassieliang6709/utter"
+)

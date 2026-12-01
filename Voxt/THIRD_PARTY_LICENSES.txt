@@ -1,0 +1,39 @@
+Utter — Third-Party Open Source Licenses & Notices
+==================================================
+
+Utter is a streamlined local macOS dictation and text-polishing application
+built on top of open-source software and open-weight models. We gratefully
+acknowledge the following projects and retain their full notices below:
+
+1. SGLang-Omni / Voxt
+   - Repository: https://github.com/sgl-project/sglang-omni (Voxt/)
+   - Copyright: Copyright (c) 2026 the SGLang-Omni Team
+   - License: Apache License, Version 2.0
+
+2. Qwen3-0.6B & Qwen3-ASR-0.6B
+   - Publisher: Alibaba Cloud / Qwen Team
+   - License: Apache License, Version 2.0
+   - Utter's local text-polishing model (qwen3-0.6b-polish-v8b-q8_0.gguf) is a
+     fine-tuned derivative of Qwen3-0.6B.
+
+3. llama.cpp
+   - Repository: https://github.com/ggml-org/llama.cpp
+   - Copyright: Copyright (c) 2023-2026 The ggml authors
+   - License: MIT License
+
+4. MLX (Apple Machine Learning Research)
+   - Repository: https://github.com/ml-explore/mlx
+   - Copyright: Copyright (c) 2023-2026 Apple Inc.
+   - License: MIT License
+
+5. Silero VAD
+   - Repository: https://github.com/snakers4/silero-vad
+   - License: MIT License
+
+6. Solar Icons (480 Design / @iconify-json/solar)
+   - License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   - https://creativecommons.org/licenses/by/4.0/
+
+Full Apache License 2.0 text:
+https://www.apache.org/licenses/LICENSE-2.0
+(Also included in the source repository root LICENSE file.)

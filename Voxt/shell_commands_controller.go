@@ -261,7 +261,7 @@ func (a *app) buildMenu() {
 		})})
 	}
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "Voxt", Submenu: append(appItems,
+		{Label: utterAppName, Submenu: append(appItems,
 			mygo.Separator(),
 			&mygo.MenuItem{Label: i18n.T("Settings…"), Accelerator: "CmdOrCtrl+,", Click: act(func() { a.navigate("/settings") })},
 			mygo.Separator(),

@@ -223,6 +223,7 @@ func lookup(msg string) string {
 }
 
 func format(s string, args []any) string {
+	s = brandRewrite(s)
 	if len(args) == 0 {
 		return s
 	}

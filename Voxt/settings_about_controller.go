@@ -34,7 +34,7 @@ type aboutServices interface {
 // licence, the source and the third-party notices are linked from
 // Settings → About.
 const (
-	repoURL    = "https://github.com/sgl-project/sglang-omni"
+	repoURL    = utterRepoURL
 	sourceURL  = repoURL + "/tree/main/Voxt"
 	issuesURL  = repoURL + "/issues/new"
 	licenceURL = repoURL + "/blob/main/Voxt/LICENSE"
@@ -68,7 +68,7 @@ func (a *app) diagnosticsText() string {
 		ver = "dev"
 	}
 	st := a.helperStatus()
-	line("Voxt", ver)
+	line(utterAppName, ver)
 	hv := string(st.State)
 	if st.Hello != nil {
 		hv = st.Hello.Version + " (" + hv + ")"
@@ -233,7 +233,7 @@ var bundleDir string
 // saveBundle asks where, then writes the diagnostic bundle.
 func (a *app) saveBundle() {
 	diag, prefs, logs := a.diagnosticsText(), a.prefs, a.logDir
-	name := "Voxt diagnostics " + time.Now().Format("2006-01-02 1504") + ".zip"
+	name := utterAppName + " diagnostics " + time.Now().Format("2006-01-02 1504") + ".zip"
 	write := func(dst string) {
 		a.async(func() {
 			err := writeBundle(dst, diag, prefs, logs)

@@ -319,7 +319,7 @@ func termDialog(c *ui.Context, actions dictionaryActions, local *dictionaryLocal
 	}
 	if dialogFrame(c, "term-dlg", &local.editOpen, title, "", 460, func() {
 		fieldInfo(c, i18n.T("Term"), i18n.T("As it should be written: Voxt, Kubernetes, 豆包."), func() {
-			input := ui.TextInput(c.Key("term-term"), &edit.term).Label(i18n.T("Term as written")).Placeholder("Voxt").AutoFocus()
+			input := ui.TextInput(c.Key("term-term"), &edit.term).Label(i18n.T("Term as written")).Placeholder(utterAppName).AutoFocus()
 			if input.Changed() {
 				edit.err = ""
 			}

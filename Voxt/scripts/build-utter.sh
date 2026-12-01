@@ -40,7 +40,7 @@ fi
 POLISH_DST="$VOXT_DIR/resources/darwin-arm64/polish"
 mkdir -p "$POLISH_DST"
 cp "$POLISH_ENGINE" "$POLISH_DST/voxt_polish_cpp"
-cp "$VOXT_DIR/../voxt-polish/prompts/sft_system.txt" "$POLISH_DST/system_prompt.txt"
+cp "$VOXT_DIR/../voxt-polish/prompts/sft_system_v7.txt" "$POLISH_DST/system_prompt.txt"
 
 echo "=== omni/bin contents kept for Utter ==="
 ls -lh "$OMNI_DST/bin"

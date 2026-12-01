@@ -35,16 +35,16 @@ import (
 const (
 	polishPort      = 18090
 	polishModelName = "qwen3-0.6b-polish"
-	polishModelFile = "qwen3-0.6b-polish-q8_0.gguf"
-	polishModelPath = "liangyue36/qwen3-0.6b-dictation-polish-GGUF/resolve/e5921f110bae656f8ce60e0d176b034b90819ead/" + polishModelFile
-	polishModelSHA  = "0bca63f64e65d2ccec61a756dd27f7c1306783fd367b634ae6a4733628bf7185"
+	polishModelFile = "qwen3-0.6b-polish-v8b-q8_0.gguf"
+	polishModelPath = "liangyue36/qwen3-0.6b-dictation-polish-GGUF/resolve/bcb35ef4ffa8de3b66c30d3b08cbc79de2605a90/" + polishModelFile
+	polishModelSHA  = "f02d9c62d249bad358d491ec0864509c7dfe5b370c216f18951282e80a3dfc43"
 	problemPolish   = "problem/polish"
 	polishSource    = "polish"
 )
 
-// polishHosts are where the model is downloaded from, in order: Hugging
-// Face, then its mirror for networks that cannot reach it.
-var polishHosts = []string{"https://huggingface.co/", "https://hf-mirror.com/"}
+// polishHosts are where the model is downloaded from, in order: domestic
+// Hugging Face mirror first for mainland China users, then huggingface.co.
+var polishHosts = []string{"https://hf-mirror.com/", "https://huggingface.co/"}
 
 var polishEndpoint = "http://127.0.0.1:" + strconv.Itoa(polishPort) + "/v1"
 

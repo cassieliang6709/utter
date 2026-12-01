@@ -45,7 +45,7 @@ func buildSettingsAboutViewState(translator *i18n.Translator, input settingsAbou
 	}
 	state := settingsAboutViewState{
 		Rows: []settingsAboutRowViewState{
-			{Title: "Voxt", Value: version},
+			{Title: utterAppName, Value: version},
 			{Title: translator.T("Helper"), Value: input.HelperVersion},
 			{Title: translator.T("Helper protocol"), Value: fmt.Sprint(proto.Version)},
 		},

@@ -206,7 +206,7 @@ func (a *app) openWindow() {
 	hidden := startHidden(mygo.App.WasOpenedAtLogin(), a.prefs.General)
 	a.startOpening(hidden) // opening_controller.go
 	a.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:          "Voxt",
+		Title:          utterAppName,
 		Width:          windowWidth,
 		Height:         windowHeight,
 		MinWidth:       windowMinWidth,
@@ -354,7 +354,7 @@ func showFatal(err error) {
 			dataDir, _ := mygo.App.Path(mygo.PathUserData)
 			res, _ := mygo.Dialog.Message(mygo.MessageOptions{
 				Type:    mygo.MessageError,
-				Title:   "Voxt",
+				Title:   utterAppName,
 				Message: i18n.T("Voxt cannot open its library"),
 				Detail: i18n.T("Your history, dictionary and settings are kept in a database in %s. It could not be opened: %v", dataDir, err) +
 					"\n\n" + i18n.T("If a newer Voxt created it, use that version. Nothing was changed."),

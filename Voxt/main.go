@@ -192,6 +192,6 @@ func nameApp() error {
 		}
 		mygo.App.SetPath(p, dir)
 	}
-	mygo.App.SetName("Voxt")
+	mygo.App.SetName(utterAppName)
 	return nil
 }

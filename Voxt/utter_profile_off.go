@@ -2,4 +2,8 @@
 
 package main
 
-const utterLockedUI = false
+const (
+	utterLockedUI = false
+	utterAppName  = "Voxt"
+	utterRepoURL  = "https://github.com/sgl-project/sglang-omni"
+)
