@@ -40,6 +40,10 @@ htmlcov/
 !benchmarks/duplex/semantic/*.txt
 output.wav
 
+# Local Cloudflare Worker state and generated early-bird codes (never commit)
+landing/.local-secrets/
+landing/.wrangler/
+
 # OS
 .DS_Store
 Thumbs.db

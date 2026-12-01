@@ -44,8 +44,9 @@
 
 ---
 
-## 三、最小人工发包 SOP（零后端开发）
+## 三、零网盘自动发码 SOP（爱发电 + 官网直下）
 
-1. **收款**：在爱发电建一个 ¥49 一次性商品「Utter macOS 早鸟买断版（首期 50 席）」，或在小红书/微信收款后登记买家邮箱。
-2. **发包**：把签名公证通过的 `Utter-2.1.4-arm64.dmg`（36 MB，SHA-256：`927f46c82337ce2995afe9ae7f5f1343d97fcdd992784b621af7477ee1b97524`）传一份到夸克网盘 / 阿里云盘 / Cloudflare R2（国内直链下载），把下载链接填入 `landing/index.html` 的 `AFDIAN_URL` 或手动发给付款邮箱。
-3. **售后反馈表**：随包附一句「如果遇到把你的词改歪的情况，直接在 Utter → 历史里复制原文和结果发给我，下一版权重优先修」。攒够 100–200 条真实用户手改记录，就是下一代通用 DPO 权重的核心数据。
+1. **导入 50 个兑换码到爱发电**：打开本机私有文件 `landing/.local-secrets/afdian-codes-50.txt`（已加 `.gitignore`，不进仓库），在爱发电建 ¥49 一次性商品「Utter macOS 早鸟买断版（首期 50 席）」，开启自动发货卡密并粘贴这 50 行兑换码，自动回复里附上你的官网兑换链接（`https://utter.cassieliang.com/#redeem-card`）。
+2. **公证 DMG 与兑换码上云**：将公证版 `Utter-2.1.4-arm64.dmg`（36 MB，SHA-256：`927f46c82337ce2995afe9ae7f5f1343d97fcdd992784b621af7477ee1b97524`）传进 Cloudflare R2 私有桶，把 `codes-kv-bulk.json` 导进 Cloudflare KV 并部署 `landing/` Worker；同时把爱发电商品链接填进 `landing/public/index.html` 的 `AFDIAN_URL`。
+3. **买家体验**：买家付完 ¥49 秒收 `UTTER-XXXX-XXXX` 兑换码，回官网输入直接触发浏览器原生下载（每码 5 次额度，换机可免费重置，全程不跳网盘）。
+4. **售后反馈表**：随包附一句「如果遇到把你的词改歪的情况，直接在 Utter → 历史里复制原文和结果发给我，下一版权重优先修」。攒够 100–200 条真实用户手改记录，就是下一代通用 DPO 权重的核心数据。

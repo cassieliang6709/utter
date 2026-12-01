@@ -1,0 +1,30 @@
+name = "utter-landing"
+main = "worker/index.js"
+compatibility_date = "2026-05-01"
+
+routes = [
+  { pattern = "utter.cassieliang.com", custom_domain = true }
+]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[kv_namespaces]]
+binding = "CODES_KV"
+id = "6cf90761f19244a19846cdac97c8e4c9"
+
+[[r2_buckets]]
+binding = "RELEASES_BUCKET"
+bucket_name = "utter-releases"
+
+[vars]
+RELEASE_OBJECT_KEY = "Utter-2.1.4-arm64.dmg"
+RELEASE_FILENAME = "Utter-2.1.4-arm64.dmg"
+RELEASE_VERSION = "2.1.4"
+RELEASE_SHA256 = "927f46c82337ce2995afe9ae7f5f1343d97fcdd992784b621af7477ee1b97524"
+RELEASE_SIZE_BYTES = "37692670"
+TOKEN_TTL_SECONDS = "600"
+RATE_LIMIT_MAX_ERRORS = "15"
+RATE_LIMIT_WINDOW_SECONDS = "60"

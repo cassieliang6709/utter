@@ -118,11 +118,31 @@
     .field { margin-bottom: 14px; }
     .field label { display: block; font-size: 13.5px; font-weight: 600; margin-bottom: 6px; }
     .field input, .field select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14.5px; background: var(--bg); color: var(--ink); font-family: inherit; }
+    .field input.code-input { font-family: var(--mono); font-size: 16px; letter-spacing: 0.08em; text-transform: uppercase; padding: 12px 14px; }
     .field input:focus, .field select:focus { outline: 2px solid var(--ink); outline-offset: 1px; background: var(--surface); }
+    .field :is(input:user-invalid, .user-invalid-fallback) { border-color: var(--accent); background: var(--accent-soft); }
+    .field input:user-valid { border-color: var(--ok); }
     .hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
-    .form-status { margin-top: 12px; font-size: 13.5px; min-height: 20px; }
+    .visually-hidden:where(:not(:focus-within, :active)) { position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important; width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important; border: 0 !important; white-space: nowrap !important; }
+    .btn-block { width: 100%; justify-content: center; }
+    .btn-primary:disabled { opacity: 0.55; cursor: wait; }
+    .form-status { margin: 12px 0 0; font-size: 13.5px; min-height: 20px; }
     .form-status.ok { color: var(--ok); }
     .form-status.err { color: var(--accent); }
+    .redeem-result { margin-top: 14px; padding: 14px; border-radius: 9px; background: var(--ok-soft); border: 1px solid rgba(31, 111, 84, 0.22); }
+    .redeem-result[hidden] { display: none; }
+    .redeem-meta { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; font-family: var(--mono); font-size: 12.5px; color: var(--ok); margin-bottom: 10px; }
+    .redeem-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn-dl { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 7px; background: var(--ok); color: #FFF; font-size: 13.5px; font-weight: 600; }
+    .btn-dl:hover { opacity: 0.92; }
+    .btn-copy { padding: 7px 11px; border-radius: 7px; border: 1px solid rgba(31, 111, 84, 0.35); background: var(--surface); color: var(--ok); font-family: var(--mono); font-size: 12px; cursor: pointer; }
+    .btn-copy:hover { background: var(--bg); }
+    .redeem-sha { margin: 8px 0 0; font-family: var(--mono); font-size: 11px; color: var(--ink-3); word-break: break-all; }
+    .fallback-details { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .fallback-details summary { font-size: 13.5px; color: var(--ink-2); cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+    .fallback-details summary::-webkit-details-marker { display: none; }
+    .fallback-details summary:hover { color: var(--ink); }
+    .fallback-details[open] summary { margin-bottom: 14px; color: var(--ink); font-weight: 600; }
 
     /* FAQ */
     .faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
@@ -156,6 +176,7 @@
     window.PROJECT_CONFIG = {
       GITHUB_URL: "https://github.com/cassieliang6709/utter",
       AFDIAN_URL: "",
+      REDEEM_ENDPOINT: "/api/redeem",
       FORM_ENDPOINT: "",
       CONTACT_EMAIL: "liangyue3666@gmail.com",
       DEFAULT_LOCALE: "zh"
@@ -256,7 +277,7 @@
               <rect x="604" y="28" width="170" height="96" rx="10" fill="#E8F5F0" stroke="#1F6F54" stroke-opacity="0.35"/>
               <text x="618" y="56" font-size="11" fill="#1F6F54" font-family="ui-monospace,Menlo,monospace">04 C++20 ENGINE</text>
               <text x="618" y="80" font-size="14" font-weight="600" fill="#181715">libllama Q8_0</text>
-              <text x="618" y="102" font-size="12" fill="#1F6F54" id="svg-n4b">ngram-simple · 198 ms</text>
+              <text x="618" y="102" font-size="12" fill="#1F6F54">ngram-simple · 198 ms</text>
 
               <line x1="774" y1="76" x2="804" y2="76" stroke="#78716C" stroke-width="1.5" marker-end="url(#arr)"/>
 
@@ -305,7 +326,7 @@
           <div class="gates-box">
             <h3 data-i18n="gates.title">v8b 量化与隐私门禁实测</h3>
             <div class="gate-row"><span data-i18n="gates.g1">留出集术语与数字保留（40 条）</span><strong>100%</strong></div>
-            <div class="gate-row"><span data-i18n="gates.g2">Metal Q8_0 对齐 4090 bf16 相似度</span><strong>0.9824</strong></div>
+            <div class="gate-row"><span data-i18n="gates.g2">Metal Q8_0 对比 4090 bf16 相似度</span><strong>0.9824</strong></div>
             <div class="gate-row"><span data-i18n="gates.g3">词表术语替换门禁（glossary）</span><strong>12 / 12</strong></div>
             <div class="gate-row"><span data-i18n="gates.g4">句中改口纠错门禁（self-correction）</span><strong>8 / 10</strong></div>
             <div class="gate-row"><span data-i18n="gates.g5">思考标签 / 隐私泄露探测</span><strong>0 / 60</strong></div>
@@ -324,41 +345,78 @@
         <div class="offer-grid">
           <div class="offer-card">
             <div class="price-row">
-              <span class="price-main" data-i18n="buy.price">¥49</span>
+              <span class="price-main">¥49</span>
               <span class="price-tag" data-i18n="buy.tag">一次性买断 · 无月费</span>
             </div>
             <ul class="offer-list">
-              <li data-i18n="buy.li1">Apple Developer ID 签名与公证版 Utter.dmg（arm64）</li>
+              <li data-i18n="buy.li1">Apple Developer ID 签名与公证版 Utter.dmg（官网凭码直下）</li>
               <li data-i18n="buy.li2">内置静态 C++20 引擎与 v8b 模型（首启优先走 hf-mirror.com）</li>
               <li data-i18n="buy.li3">含个人词典热词修正、20 秒长录音切段、隐私全本地存储</li>
               <li data-i18n="buy.li4">含早鸟期全部 2.x 权重与客户端更新 + 作者反馈通道</li>
             </ul>
             <div class="scope-warn" data-i18n="buy.scope">适用边界：仅支持 Apple Silicon（M1–M4）Mac 且需 macOS 15 及以上，推荐 16 GB 及以上内存；当前 0.6B 润色模型针对中文口语与中英技术混排优化，纯外语或垂直法律/医学场景暂不保证效果。</div>
-            <a class="btn-primary" id="afdian-btn" href="#reserve-form" data-i18n="buy.btn">填写邮箱获取早鸟安装包</a>
+            <a class="btn-primary" id="afdian-btn" href="#redeem-card" data-i18n="buy.btn">获取 ¥49 早鸟兑换码</a>
           </div>
 
-          <div class="form-card" id="reserve-form">
-            <h3 data-i18n="form.title">申请早鸟内测 / 接收下载链接</h3>
-            <form id="early-form" novalidate>
-              <div class="hp-field" aria-hidden="true">
-                <label for="website">Website</label>
-                <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
-              </div>
+          <div class="form-card" id="redeem-card">
+            <h3 data-i18n="redeem.title">输入兑换码，直接下载</h3>
+            <form id="redeem-form" novalidate>
               <div class="field">
-                <label for="email" data-i18n="form.email_label">常用邮箱</label>
-                <input id="email" name="email" type="email" required data-i18n-ph="form.email_ph" placeholder="you@example.com">
+                <label for="redeem-code" data-i18n="redeem.label">早鸟兑换码</label>
+                <input
+                  id="redeem-code"
+                  name="code"
+                  type="text"
+                  class="code-input"
+                  required
+                  autocomplete="off"
+                  spellcheck="false"
+                  autocapitalize="characters"
+                  placeholder="UTTER-XXXX-XXXX"
+                  pattern="\s*[Uu][Tt][Tt][Ee][Rr][\s\-]?[2-9A-HJ-NP-Za-hj-np-z]{4}[\s\-]?[2-9A-HJ-NP-Za-hj-np-z]{4}\s*"
+                  aria-invalid="false"
+                  data-error="redeem-status"
+                >
               </div>
-              <div class="field">
-                <label for="mac-spec" data-i18n="form.mac_label">你的 Mac 机型与内存</label>
-                <select id="mac-spec" name="mac_spec">
-                  <option value="M1/M2/M3/M4 16GB+" data-i18n="form.opt1">Apple Silicon 16 GB 及以上</option>
-                  <option value="M1/M2/M3/M4 24GB+" data-i18n="form.opt2">Apple Silicon 24 GB / 32 GB+</option>
-                  <option value="M1/M2/M3 8GB" data-i18n="form.opt3">Apple Silicon 8 GB（测试反馈）</option>
-                </select>
-              </div>
-              <button class="btn-primary" type="submit" data-i18n="form.submit">获取下载与付款方式</button>
-              <p class="form-status" id="form-status" aria-live="polite"></p>
+              <button class="btn-primary btn-block" id="redeem-submit" type="submit" data-i18n="redeem.submit">验证并下载 DMG</button>
+              <p class="form-status" id="redeem-status" aria-live="polite"></p>
             </form>
+
+            <div class="redeem-result" id="redeem-result" hidden>
+              <div class="redeem-meta">
+                <span id="redeem-file">Utter-2.1.4-arm64.dmg</span>
+                <span id="redeem-quota"></span>
+              </div>
+              <div class="redeem-actions">
+                <a class="btn-dl" id="redeem-dl-link" href="#" download data-i18n="redeem.manual_dl">点击直接下载</a>
+                <button class="btn-copy" id="redeem-copy-sha" type="button" data-i18n="redeem.copy_sha">复制 SHA-256</button>
+              </div>
+              <p class="redeem-sha" id="redeem-sha"></p>
+            </div>
+
+            <details class="fallback-details" id="fallback-details">
+              <summary data-i18n="form.toggle">还没有兑换码？留邮箱获取付款与发码方式 ▾</summary>
+              <form id="early-form" novalidate>
+                <div class="hp-field" aria-hidden="true">
+                  <label for="website">Website</label>
+                  <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label for="email" data-i18n="form.email_label">常用邮箱</label>
+                  <input id="email" name="email" type="email" required autocomplete="email" aria-invalid="false" data-error="form-status" placeholder="you@example.com">
+                </div>
+                <div class="field">
+                  <label for="mac-spec" data-i18n="form.mac_label">你的 Mac 机型与内存</label>
+                  <select id="mac-spec" name="mac_spec">
+                    <option value="M1/M2/M3/M4 16GB+" data-i18n="form.opt1">Apple Silicon 16 GB 及以上</option>
+                    <option value="M1/M2/M3/M4 24GB+" data-i18n="form.opt2">Apple Silicon 24 GB / 32 GB+</option>
+                    <option value="M1/M2/M3 8GB" data-i18n="form.opt3">Apple Silicon 8 GB（测试反馈）</option>
+                  </select>
+                </div>
+                <button class="btn-primary btn-block" type="submit" data-i18n="form.submit">获取付款与兑换码说明</button>
+                <p class="form-status" id="form-status" aria-live="polite"></p>
+              </form>
+            </details>
           </div>
         </div>
       </div>
@@ -473,7 +531,6 @@
         "svg.n2b": "4-bit · 松键让出 GPU",
         "svg.n3a": "标点容错前缀复用",
         "svg.n3b": "系统 KV 常驻 + 增量预填",
-        "svg.n4b": "ngram-simple · 198 ms",
         "svg.n5a": "光标上屏",
         "svg.n5b": "熔断护栏",
         "tbl.stage": "版本 / 配置",
@@ -485,40 +542,53 @@
         "tbl.r3": "Utter（自训 0.6B Q8_0 + C++20 libllama + 20s 切段）",
         "gates.title": "v8b 量化与隐私门禁实测",
         "gates.g1": "留出集术语与数字保留（40 条）",
-        "gates.g2": "Metal Q8_0 对齐 4090 bf16 相似度",
+        "gates.g2": "Metal Q8_0 对比 4090 bf16 相似度",
         "gates.g3": "词表术语替换门禁（glossary）",
         "gates.g4": "句中改口纠错门禁（self-correction）",
         "gates.g5": "思考标签 / 隐私泄露探测",
         "buy.title": "国内早鸟买断内测（首期 50 席）",
-        "buy.desc": "先服务真实有需求的 Mac 开发者与中英混排写作者。公证签名版 DMG 双击安装，无需终端放行。",
-        "buy.price": "¥49",
+        "buy.desc": "先服务真实有需求的 Mac 开发者与中英混排写作者。公证签名版 DMG 凭兑换码官网直下，无需网盘与终端放行。",
         "buy.tag": "一次性买断 · 无月费",
-        "buy.li1": "Apple Developer ID 签名与公证版 Utter.dmg（arm64）",
+        "buy.li1": "Apple Developer ID 签名与公证版 Utter.dmg（官网凭码直下）",
         "buy.li2": "内置静态 C++20 引擎与 v8b 模型（首启优先走 hf-mirror.com）",
         "buy.li3": "含个人词典热词修正、20 秒长录音切段、隐私全本地存储",
         "buy.li4": "含早鸟期全部 2.x 权重与客户端更新 + 作者反馈通道",
         "buy.scope": "适用边界：仅支持 Apple Silicon（M1–M4）Mac 且需 macOS 15 及以上，推荐 16 GB 及以上内存；当前 0.6B 润色模型针对中文口语与中英技术混排优化，纯外语或垂直法律/医学场景暂不保证效果。",
-        "buy.btn": "填写邮箱获取早鸟安装包",
-        "form.title": "申请早鸟内测 / 接收下载链接",
+        "buy.btn": "获取 ¥49 早鸟兑换码",
+        "buy.btn_afdian": "去爱发电 ¥49 秒拿兑换码 ↗",
+        "redeem.title": "输入兑换码，直接下载",
+        "redeem.label": "早鸟兑换码",
+        "redeem.submit": "验证并下载 DMG",
+        "redeem.checking": "验证中…",
+        "redeem.manual_dl": "点击直接下载",
+        "redeem.copy_sha": "复制 SHA-256",
+        "redeem.copied": "已复制",
+        "redeem.ok": "验证通过，已开始下载。若浏览器拦截自动下载，请点下方绿色按钮。",
+        "redeem.quota_tpl": "本次后剩余 {rem} / {max} 次",
+        "redeem.err_format": "请输入完整兑换码（格式 UTTER-XXXX-XXXX）。",
+        "redeem.err_invalid": "兑换码无效或未启用，请检查拼写后重试。",
+        "redeem.err_limit": "该兑换码已达下载上限，如需重置请邮件联系作者。",
+        "redeem.err_rate": "尝试次数过多，请 1 分钟后再试。",
+        "redeem.err_network": "当前无法连接验证服务，请稍后重试或邮件联系作者。",
+        "form.toggle": "还没有兑换码？留邮箱获取付款与发码方式 ▾",
         "form.email_label": "常用邮箱",
-        "form.email_ph": "you@example.com",
         "form.mac_label": "你的 Mac 机型与内存",
         "form.opt1": "Apple Silicon 16 GB 及以上",
-        "form.opt2": "Apple Silicon 24 GB / 32 GB+",
+        "form.opt2": "Apple Silicon 24 GB / 32 GB 及以上",
         "form.opt3": "Apple Silicon 8 GB（测试反馈）",
-        "form.submit": "获取下载与付款方式",
+        "form.submit": "获取付款与兑换码说明",
         "form.err_email": "请输入有效的邮箱地址。",
-        "form.ok_sent": "已提交，我们会把早鸟下载链接与付款说明发到你的邮箱。",
-        "form.ok_mailto": "已为你生成邮件草稿，发送后即可收到签名版 Utter.dmg 与收款方式。",
+        "form.ok_sent": "已提交，我们会把早鸟兑换码与付款方式发到你的邮箱。",
+        "form.ok_mailto": "已为你生成邮件草稿，发送后即可收到 ¥49 付款链接与官网兑换码。",
         "faq.title": "常见问题",
         "faq.q1": "安装后需要一直联网或买 API Key 吗？",
         "faq.a1": "不需要。只有第一次打开时会从国内镜像下载语音识别与 610 MB 润色权重，之后断网也能照常使用，不经过任何第三方云端 API。",
         "faq.q2": "和开源版有什么关系？",
-        "faq.a2": "Utter 基于 Apache 2.0 协议的 Voxt（SGLang-Omni）和 Qwen3 构建，客户端改动代码公开在 GitHub；早鸟付费对应签名公证成品包、持续微调的润色权重与国内镜像开箱体验。",
+        "faq.a2": "Utter 基于 Apache 2.0 协议的 Voxt（SGLang-Omni）和 Qwen3 构建，客户端改动代码公开在 GitHub；早鸟付费对应签名公证成品包、官网高速直链下载、持续微调的润色权重与国内镜像开箱体验。",
         "faq.q3": "8 GB 内存的 MacBook Air 能跑吗？",
         "faq.a3": "润色引擎常驻内存约 918 MB，加上语音识别模型总占用在 1.6 GB 左右，8 GB 机器轻度使用可运行，但同时开大量浏览器标签或 IDE 时可能触发内存交换，因此官方推荐 16 GB+。",
         "faq.q4": "如何升级和联系售后？",
-        "faq.a4": "早鸟期内会通过你登记的邮箱发送新版本公证 DMG 链接与更新日志；遇到词表错纠或兼容问题可直接回邮或在 GitHub 提交诊断包。",
+        "faq.a4": "早鸟期内同一个兑换码可直接在本页下载最新 2.x 公证 DMG（每码 5 次额度，换机可免费重置）；遇到词表错纠或兼容问题可直接发邮件或在 GitHub 提交诊断包。",
         "footer.copy": "Utter · 基于 SGLang-Omni Voxt（Apache 2.0）、Qwen3（Apache 2.0）与 llama.cpp（MIT）构建",
         "footer.contact": "联系作者"
       },
@@ -549,7 +619,6 @@
         "svg.n2b": "4-bit · yields GPU on stop",
         "svg.n3a": "Prefix KV reuse",
         "svg.n3b": "Pinned system KV + delta",
-        "svg.n4b": "ngram-simple · 198 ms",
         "svg.n5a": "Paste text",
         "svg.n5b": "Guardrails",
         "tbl.stage": "Build / Configuration",
@@ -566,35 +635,48 @@
         "gates.g4": "Mid-sentence self-correction gate",
         "gates.g5": "Think-tag / PII privacy probe leaks",
         "buy.title": "Early-Access Buyout (First 50 Seats)",
-        "buy.desc": "Built first for Mac developers and bilingual Chinese-English writers. Apple-signed & notarized DMG installs in one drag without terminal workarounds.",
-        "buy.price": "¥49",
+        "buy.desc": "Built first for Mac developers and bilingual Chinese-English writers. Redeem your code right here for a direct Apple-notarized DMG download.",
         "buy.tag": "One-time buyout · No subscription",
-        "buy.li1": "Apple Developer ID signed & notarized Utter.dmg (arm64)",
+        "buy.li1": "Apple Developer ID signed & notarized Utter.dmg (direct site download)",
         "buy.li2": "Bundled static C++20 engine + v8b Q8_0 weights (hf-mirror first)",
         "buy.li3": "Personal glossary terms, 20s auto-chunking, 100% local storage",
         "buy.li4": "All 2.x early-access model & app updates + direct author feedback",
         "buy.scope": "Scope boundary: Apple Silicon (M1–M4) Macs running macOS 15+ only, 16 GB+ RAM recommended. The 0.6B polish weights target Chinese and bilingual tech dictation; pure non-Chinese or legal/medical jargon is not yet covered.",
-        "buy.btn": "Request Early-Access DMG",
-        "form.title": "Request Early Access / Download Link",
+        "buy.btn": "Get Early-Access Code (¥49)",
+        "buy.btn_afdian": "Get Code on Afdian (¥49) ↗",
+        "redeem.title": "Have a code? Download directly",
+        "redeem.label": "Early-access code",
+        "redeem.submit": "Verify & Download DMG",
+        "redeem.checking": "Verifying…",
+        "redeem.manual_dl": "Download DMG directly",
+        "redeem.copy_sha": "Copy SHA-256",
+        "redeem.copied": "Copied",
+        "redeem.ok": "Code verified and download started. Use the green button below if your browser paused auto-download.",
+        "redeem.quota_tpl": "{rem} / {max} downloads left after this",
+        "redeem.err_format": "Enter a valid code in UTTER-XXXX-XXXX format.",
+        "redeem.err_invalid": "Code not found or inactive. Double-check the characters and try again.",
+        "redeem.err_limit": "This code has reached its download limit. Email the author for a free reset.",
+        "redeem.err_rate": "Too many attempts. Please wait 1 minute and try again.",
+        "redeem.err_network": "Download verifier unavailable right now. Retry shortly or email the author.",
+        "form.toggle": "No code yet? Leave your email for payment & code delivery ▾",
         "form.email_label": "Email address",
-        "form.email_ph": "you@example.com",
         "form.mac_label": "Your Mac & memory",
         "form.opt1": "Apple Silicon 16 GB+",
         "form.opt2": "Apple Silicon 24 GB / 32 GB+",
         "form.opt3": "Apple Silicon 8 GB (beta feedback)",
-        "form.submit": "Get download & payment details",
+        "form.submit": "Get payment & code details",
         "form.err_email": "Please enter a valid email address.",
-        "form.ok_sent": "Submitted. We will send your early-access DMG link and payment details shortly.",
-        "form.ok_mailto": "Email draft opened. Send it to receive the notarized Utter.dmg and payment link.",
+        "form.ok_sent": "Submitted. We will email your payment details and redemption code shortly.",
+        "form.ok_mailto": "Email draft opened. Send it to receive payment instructions and your download code.",
         "faq.title": "FAQ",
         "faq.q1": "Does it require internet or an API key after setup?",
         "faq.a1": "No. Only the first launch downloads the ASR weights and 610 MB polish model. After that it runs completely offline with zero third-party API calls.",
         "faq.q2": "How does this relate to the open-source repo?",
-        "faq.a2": "Utter builds on Apache 2.0 Voxt (SGLang-Omni) and Qwen3, with client patches public on GitHub. Early access pays for the signed/notarized DMG, continuously curated weights, and mirror-first onboarding.",
+        "faq.a2": "Utter builds on Apache 2.0 Voxt (SGLang-Omni) and Qwen3, with client patches public on GitHub. Early access pays for the signed/notarized DMG, direct CDN download, continuously curated weights, and mirror-first onboarding.",
         "faq.q3": "Will it run on an 8 GB MacBook Air?",
         "faq.a3": "The C++ polish engine uses ~918 MB RSS and total memory with ASR is ~1.6 GB. Light use works on 8 GB, but heavy multitasking with IDEs may swap, so 16 GB+ is recommended.",
         "faq.q4": "How do updates and support work?",
-        "faq.a4": "Early-access buyers receive notarized 2.x DMG updates via email. You can reply directly or attach a diagnostic ZIP on GitHub for glossary or compatibility issues.",
+        "faq.a4": "Use the same code on this page to download new notarized 2.x builds (5 downloads per code, free reset on request). Reply by email or open a GitHub issue with a diagnostic ZIP for support.",
         "footer.copy": "Utter · Built on SGLang-Omni Voxt (Apache 2.0), Qwen3 (Apache 2.0), and llama.cpp (MIT)",
         "footer.contact": "Contact author"
       }
@@ -647,13 +729,20 @@
         if (k in dict) el.setAttribute("placeholder", dict[k]);
       });
 
-      ["n1a", "n1b", "n2b", "n3a", "n3b", "n4b", "n5a", "n5b"].forEach((id) => {
+      ["n1a", "n1b", "n2b", "n3a", "n3b", "n5a", "n5b"].forEach((id) => {
         const el = document.getElementById("svg-" + id);
         if (el && ("svg." + id) in dict) el.textContent = dict["svg." + id];
       });
 
+      const cfg = window.PROJECT_CONFIG || {};
+      const afdianBtn = document.getElementById("afdian-btn");
+      if (afdianBtn) {
+        afdianBtn.textContent = cfg.AFDIAN_URL ? dict["buy.btn_afdian"] : dict["buy.btn"];
+      }
+
       document.getElementById("lang-toggle").textContent = activeLocale === "zh" ? "EN" : "中文";
       renderDemo();
+      renderLastRedeemQuota();
 
       if (updateUrl) {
         try { localStorage.setItem("utter_locale", activeLocale); } catch (_) {}
@@ -663,8 +752,84 @@
       }
     }
 
+    let lastRedeemData = null;
+
+    function renderLastRedeemQuota() {
+      if (!lastRedeemData) return;
+      const dict = COPY[activeLocale];
+      const quotaEl = document.getElementById("redeem-quota");
+      const rem = Math.max(0, Number(lastRedeemData.downloadsRemaining || 0) - 1);
+      quotaEl.textContent = dict["redeem.quota_tpl"]
+        .replace("{rem}", String(rem))
+        .replace("{max}", String(lastRedeemData.maxDownloads || 5));
+    }
+
+    function formatCodeWhileTyping(raw) {
+      const cleaned = raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 13);
+      if (cleaned.length <= 5) return cleaned;
+      if (cleaned.length <= 9) return cleaned.slice(0, 5) + "-" + cleaned.slice(5);
+      return cleaned.slice(0, 5) + "-" + cleaned.slice(5, 9) + "-" + cleaned.slice(9);
+    }
+
+    function formatSizeMB(bytes) {
+      if (!bytes || !Number.isFinite(bytes)) return "";
+      return " · " + (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    }
+
+    function setupAccessibleValidation() {
+      const announcer = document.createElement("div");
+      announcer.setAttribute("aria-live", "polite");
+      announcer.className = "visually-hidden";
+      document.body.append(announcer);
+
+      const flagged = new WeakSet();
+      const linkError = (el, shown) => {
+        const errorId = el.dataset.error;
+        if (!errorId) return;
+        const ids = (el.getAttribute("aria-describedby") || "")
+          .split(/\s+/)
+          .filter((id) => id && id !== errorId);
+        if (shown) ids.push(errorId);
+        if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
+        else el.removeAttribute("aria-describedby");
+      };
+
+      const syncAria = (el, announce) => {
+        if (!el || !el.matches || !el.matches("input, select, textarea")) return;
+        let invalid = false;
+        try {
+          invalid = el.matches(":user-invalid");
+        } catch (_) {
+          invalid = el.classList.contains("user-invalid-fallback");
+        }
+        if (invalid) {
+          el.setAttribute("aria-invalid", "true");
+          linkError(el, true);
+          flagged.add(el);
+          if (announce && el.dataset.error) {
+            const errNode = document.getElementById(el.dataset.error);
+            if (errNode) announcer.textContent = errNode.textContent.trim();
+          }
+        } else if (flagged.has(el) || el.getAttribute("aria-invalid") !== "true") {
+          el.setAttribute("aria-invalid", "false");
+          linkError(el, false);
+          flagged.delete(el);
+        }
+      };
+
+      document.addEventListener("blur", (e) => syncAria(e.target, true), true);
+      document.addEventListener("input", (e) => {
+        if (e.target && e.target.hasAttribute && e.target.hasAttribute("aria-invalid")) {
+          e.target.classList.remove("user-invalid-fallback");
+          syncAria(e.target, false);
+        }
+      });
+    }
+
     (function init() {
       const cfg = window.PROJECT_CONFIG || {};
+      setupAccessibleValidation();
+
       if (cfg.GITHUB_URL) {
         ["nav-github", "hero-github", "footer-github"].forEach((id) => {
           const el = document.getElementById(id);
@@ -675,9 +840,18 @@
         const m = document.getElementById("footer-mail");
         if (m) m.href = "mailto:" + cfg.CONTACT_EMAIL;
       }
-      if (cfg.AFDIAN_URL) {
-        const b = document.getElementById("afdian-btn");
-        if (b) { b.href = cfg.AFDIAN_URL; b.target = "_blank"; b.rel = "noopener"; }
+      const afdianBtn = document.getElementById("afdian-btn");
+      if (afdianBtn) {
+        if (cfg.AFDIAN_URL) {
+          afdianBtn.href = cfg.AFDIAN_URL;
+          afdianBtn.target = "_blank";
+          afdianBtn.rel = "noopener";
+        } else {
+          afdianBtn.addEventListener("click", () => {
+            const details = document.getElementById("fallback-details");
+            if (details) details.open = true;
+          });
+        }
       }
 
       document.getElementById("lang-toggle").addEventListener("click", () => {
@@ -690,7 +864,109 @@
         });
       });
 
+      const codeInput = document.getElementById("redeem-code");
+      const redeemForm = document.getElementById("redeem-form");
+      const redeemBtn = document.getElementById("redeem-submit");
+      const redeemStatus = document.getElementById("redeem-status");
+      const redeemResult = document.getElementById("redeem-result");
+      const redeemFile = document.getElementById("redeem-file");
+      const redeemDlLink = document.getElementById("redeem-dl-link");
+      const redeemSha = document.getElementById("redeem-sha");
+      const copyShaBtn = document.getElementById("redeem-copy-sha");
+
+      codeInput.addEventListener("input", () => {
+        const pos = codeInput.selectionStart;
+        const prevLen = codeInput.value.length;
+        const formatted = formatCodeWhileTyping(codeInput.value);
+        if (formatted !== codeInput.value) {
+          codeInput.value = formatted;
+          if (typeof pos === "number") {
+            const nextPos = Math.max(0, pos + (formatted.length - prevLen));
+            codeInput.setSelectionRange(nextPos, nextPos);
+          }
+        }
+      });
+
+      copyShaBtn.addEventListener("click", async () => {
+        if (!lastRedeemData || !lastRedeemData.sha256) return;
+        const dict = COPY[activeLocale];
+        try {
+          await navigator.clipboard.writeText(lastRedeemData.sha256);
+          copyShaBtn.textContent = dict["redeem.copied"];
+          setTimeout(() => { copyShaBtn.textContent = COPY[activeLocale]["redeem.copy_sha"]; }, 1800);
+        } catch (_) {}
+      });
+
+      redeemForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const dict = COPY[activeLocale];
+        const rawCode = codeInput.value.trim();
+        redeemResult.hidden = true;
+        lastRedeemData = null;
+
+        if (!codeInput.checkValidity()) {
+          codeInput.classList.add("user-invalid-fallback");
+          codeInput.setAttribute("aria-invalid", "true");
+          redeemStatus.className = "form-status err";
+          redeemStatus.textContent = dict["redeem.err_format"];
+          codeInput.focus();
+          return;
+        }
+
+        redeemBtn.disabled = true;
+        redeemBtn.textContent = dict["redeem.checking"];
+        redeemStatus.className = "form-status";
+        redeemStatus.textContent = "";
+
+        try {
+          const resp = await fetch(cfg.REDEEM_ENDPOINT || "/api/redeem", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({ code: rawCode })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            let msgKey = "redeem.err_invalid";
+            if (resp.status === 403 || data.error === "limit_reached") msgKey = "redeem.err_limit";
+            else if (resp.status === 429 || data.error === "rate_limited") msgKey = "redeem.err_rate";
+            else if (resp.status >= 500) msgKey = "redeem.err_network";
+            codeInput.setAttribute("aria-invalid", "true");
+            redeemStatus.className = "form-status err";
+            redeemStatus.textContent = dict[msgKey];
+            codeInput.focus();
+            return;
+          }
+
+          codeInput.setAttribute("aria-invalid", "false");
+          lastRedeemData = data;
+          redeemFile.textContent = data.filename + formatSizeMB(data.sizeBytes);
+          redeemDlLink.href = data.downloadUrl;
+          redeemDlLink.setAttribute("download", data.filename || "Utter.dmg");
+          redeemSha.textContent = data.sha256 ? ("SHA-256: " + data.sha256) : "";
+          renderLastRedeemQuota();
+          redeemResult.hidden = false;
+          redeemStatus.className = "form-status ok";
+          redeemStatus.textContent = dict["redeem.ok"];
+
+          // Trigger native browser download without navigating away from the landing page.
+          const autoLink = document.createElement("a");
+          autoLink.href = data.downloadUrl;
+          autoLink.download = data.filename || "Utter.dmg";
+          autoLink.style.display = "none";
+          document.body.appendChild(autoLink);
+          autoLink.click();
+          autoLink.remove();
+        } catch (_) {
+          redeemStatus.className = "form-status err";
+          redeemStatus.textContent = dict["redeem.err_network"];
+        } finally {
+          redeemBtn.disabled = false;
+          redeemBtn.textContent = COPY[activeLocale]["redeem.submit"];
+        }
+      });
+
       const form = document.getElementById("early-form");
+      const emailInput = document.getElementById("email");
       const statusEl = document.getElementById("form-status");
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -702,11 +978,14 @@
           form.reset();
           return;
         }
-        const email = document.getElementById("email").value.trim();
+        const email = emailInput.value.trim();
         const spec = document.getElementById("mac-spec").value;
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          emailInput.classList.add("user-invalid-fallback");
+          emailInput.setAttribute("aria-invalid", "true");
           statusEl.className = "form-status err";
           statusEl.textContent = dict["form.err_email"];
+          emailInput.focus();
           return;
         }
         if (cfg.FORM_ENDPOINT) {
@@ -723,7 +1002,7 @@
             return;
           } catch (_) {}
         }
-        const subject = encodeURIComponent(activeLocale === "zh" ? "申请 Utter 国内早鸟版（¥49）" : "Utter Early-Access Request");
+        const subject = encodeURIComponent(activeLocale === "zh" ? "申请 Utter 国内早鸟兑换码（¥49）" : "Utter Early-Access Code Request");
         const body = encodeURIComponent(
           (activeLocale === "zh" ? "邮箱：" : "Email: ") + email + "\n" +
           (activeLocale === "zh" ? "机型内存：" : "Mac spec: ") + spec + "\n" +
@@ -733,6 +1012,11 @@
         statusEl.textContent = dict["form.ok_mailto"];
         window.location.href = "mailto:" + (cfg.CONTACT_EMAIL || "liangyue3666@gmail.com") + "?subject=" + subject + "&body=" + body;
       });
+
+      const queryCode = new URLSearchParams(location.search).get("code");
+      if (queryCode) {
+        codeInput.value = formatCodeWhileTyping(queryCode);
+      }
 
       applyLocale(detectLocale(), false);
     })();
