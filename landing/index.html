@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Utter — Apple Silicon 全离线语音听写与实时润色</title>
+  <meta name="description" content="Utter 是面向 Apple Silicon Mac 的全离线语音输入与文字润色工具：自训 610 MB Qwen3-0.6B 模型 + C++20 libllama 引擎，松键 0.44 秒上屏，零上传、无月费。">
+  <style>
+    :root {
+      --bg: #FAF8F5;
+      --surface: #FFFFFF;
+      --surface-soft: #F3EFE9;
+      --ink: #181715;
+      --ink-2: #57534E;
+      --ink-3: #78716C;
+      --line: #E6E0D6;
+      --accent: #C84B31;
+      --accent-soft: #FBECE8;
+      --ok: #1F6F54;
+      --ok-soft: #E8F5F0;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --radius: 12px;
+      --maxw: 1080px;
+    }
+    html[lang="zh-CN"] {
+      --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Inter, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+    html[lang="zh-CN"] body { line-height: 1.75; }
+    html[lang="en"] body { line-height: 1.6; }
+    a { color: inherit; text-decoration: none; }
+    code { font-family: var(--mono); font-size: 0.88em; background: var(--surface-soft); padding: 0.12em 0.4em; border-radius: 5px; }
+
+    .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 24px; }
+
+    /* Top Nav */
+    nav { position: sticky; top: 0; z-index: 20; background: rgba(250, 248, 245, 0.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+    .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; letter-spacing: -0.02em; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 999px; background: var(--accent); display: inline-block; }
+    .nav-links { display: flex; align-items: center; gap: 22px; font-size: 14px; color: var(--ink-2); }
+    .nav-links a:hover { color: var(--ink); }
+    .lang-btn { font-family: var(--mono); font-size: 12px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+    .lang-btn:hover { border-color: var(--ink-3); }
+
+    /* Hero */
+    .hero { padding: 56px 0 40px; }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 36px; align-items: start; }
+    .meta-line { font-family: var(--mono); font-size: 12px; color: var(--ink-3); margin: 0 0 14px; letter-spacing: 0.02em; }
+    h1 { font-size: clamp(32px, 4.4vw, 48px); line-height: 1.18; font-weight: 700; margin: 0 0 18px; letter-spacing: -0.025em; }
+    html[lang="zh-CN"] h1 { letter-spacing: -0.01em; line-height: 1.26; }
+    h1 em { font-style: normal; color: var(--accent); }
+    .lede { font-size: 16.5px; color: var(--ink-2); margin: 0 0 26px; max-width: 520px; }
+    .cta-row { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+    .btn-primary { display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; border-radius: 9px; background: var(--ink); color: #FFF; font-weight: 600; font-size: 15px; border: 1px solid var(--ink); cursor: pointer; }
+    .btn-primary:hover { background: #2D2A26; }
+    .btn-link { font-size: 14.5px; color: var(--ink-2); padding: 8px 4px; border-bottom: 1px solid var(--line); }
+    .btn-link:hover { color: var(--ink); border-color: var(--ink); }
+
+    /* Interactive Demo Card (Hero Right) */
+    .demo-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+    .demo-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .demo-tab { font-size: 13px; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink-2); cursor: pointer; }
+    .demo-tab.active { background: var(--ink); color: #FFF; border-color: var(--ink); }
+    .io-block { padding: 13px 14px; border-radius: 8px; margin-bottom: 10px; }
+    .io-raw { background: var(--surface-soft); }
+    .io-clean { background: var(--ok-soft); border: 1px solid rgba(31, 111, 84, 0.18); }
+    .io-label { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); margin-bottom: 6px; }
+    .io-clean .io-label { color: var(--ok); }
+    .io-text { margin: 0; font-size: 14.5px; color: var(--ink); word-break: break-word; }
+    .io-raw .io-text { color: var(--ink-2); }
+    .demo-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-family: var(--mono); font-size: 12px; color: var(--ink-3); margin-top: 12px; }
+
+    /* Stats Strip */
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 34px; }
+    .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+    .stat b { display: block; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-family: var(--mono); color: var(--ink); }
+    .stat span { display: block; font-size: 13px; color: var(--ink-2); margin-top: 4px; }
+
+    /* Sections */
+    section { padding: 48px 0; }
+    .section-head { margin-bottom: 24px; }
+    .section-head h2 { font-size: clamp(22px, 3vw, 28px); font-weight: 700; margin: 0 0 8px; letter-spacing: -0.015em; }
+    .section-head p { margin: 0; color: var(--ink-2); font-size: 15px; max-width: 680px; }
+
+    /* Pipeline SVG + Benchmark Table */
+    .arch-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; overflow-x: auto; }
+    .arch-svg { width: 100%; min-width: 640px; height: auto; display: block; }
+    .bench-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr); gap: 20px; margin-top: 20px; align-items: start; }
+    .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); }
+    th { font-size: 12.5px; color: var(--ink-3); font-weight: 600; background: var(--bg); }
+    tr:last-child td { border-bottom: none; }
+    td.num, th.num { text-align: right; font-family: var(--mono); }
+    tr.highlight td { background: var(--ok-soft); font-weight: 600; }
+    .gates-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+    .gates-box h3 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+    .gate-row { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--surface-soft); font-size: 13.5px; gap: 12px; }
+    .gate-row:last-child { border-bottom: none; }
+    .gate-row strong { font-family: var(--mono); color: var(--ok); }
+
+    /* Early Bird Buyout + Form */
+    .offer-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 24px; align-items: start; }
+    .offer-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+    .price-row { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .price-main { font-size: 36px; font-weight: 700; font-family: var(--mono); letter-spacing: -0.03em; }
+    .price-tag { font-size: 13px; color: var(--accent); background: var(--accent-soft); padding: 3px 9px; border-radius: 6px; font-weight: 600; }
+    .offer-list { margin: 0 0 20px; padding: 0; list-style: none; }
+    .offer-list li { padding: 6px 0; font-size: 14.5px; color: var(--ink-2); display: flex; gap: 10px; align-items: baseline; }
+    .offer-list li::before { content: "—"; color: var(--accent); font-family: var(--mono); flex-shrink: 0; }
+    .scope-warn { background: var(--surface-soft); border-radius: 8px; padding: 12px 14px; font-size: 13.5px; color: var(--ink-2); margin-bottom: 18px; }
+
+    .form-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+    .form-card h3 { margin: 0 0 14px; font-size: 17px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 13.5px; font-weight: 600; margin-bottom: 6px; }
+    .field input, .field select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14.5px; background: var(--bg); color: var(--ink); font-family: inherit; }
+    .field input:focus, .field select:focus { outline: 2px solid var(--ink); outline-offset: 1px; background: var(--surface); }
+    .hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+    .form-status { margin-top: 12px; font-size: 13.5px; min-height: 20px; }
+    .form-status.ok { color: var(--ok); }
+    .form-status.err { color: var(--accent); }
+
+    /* FAQ */
+    .faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .faq-item { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+    .faq-item h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+    .faq-item p { margin: 0; font-size: 14px; color: var(--ink-2); }
+
+    footer { padding: 28px 0 40px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-3); }
+    .footer-inner { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .footer-links { display: flex; gap: 16px; }
+    .footer-links a:hover { color: var(--ink); }
+
+    @media (max-width: 860px) {
+      .hero-grid, .bench-grid, .offer-grid, .faq-grid { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .wrap { padding: 0 16px; }
+      .nav-links { gap: 12px; font-size: 13px; }
+      .nav-hide-sm { display: none; }
+      .hero { padding: 34px 0 28px; }
+      .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+      .stat { padding: 12px; }
+      .stat b { font-size: 22px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+    }
+  </style>
+  <script>
+    window.PROJECT_CONFIG = {
+      GITHUB_URL: "https://github.com/cassieliang6709/utter",
+      AFDIAN_URL: "",
+      FORM_ENDPOINT: "",
+      CONTACT_EMAIL: "liangyue3666@gmail.com",
+      DEFAULT_LOCALE: "zh"
+    };
+  </script>
+</head>
+<body>
+  <nav aria-label="Main navigation">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#"><span class="brand-dot" aria-hidden="true"></span><span>Utter</span></a>
+      <div class="nav-links">
+        <a href="#pipeline" data-i18n="nav.pipeline">架构</a>
+        <a href="#bench" data-i18n="nav.bench">实测</a>
+        <a href="#early-bird" data-i18n="nav.buy">早鸟版</a>
+        <a class="nav-hide-sm" id="nav-github" href="https://github.com/cassieliang6709/utter" target="_blank" rel="noopener">GitHub</a>
+        <button type="button" class="lang-btn" id="lang-toggle">EN</button>
+      </div>
+    </div>
+  </nav>
+
+  <main>
+    <header class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="meta-line" data-i18n="hero.meta">macOS 15+ · Apple Silicon · 100% 本地离线</p>
+          <h1 data-i18n-html="hero.title">按下说话，<br>松手 <em>0.44 秒</em> 出字。</h1>
+          <p class="lede" data-i18n="hero.lede">面向中文与中英技术混排的 Mac 本地语音听写与实时润色工具。自训 610 MB Qwen3-0.6B 模型搭配 C++20 libllama 引擎，音频和文本全程留在你的电脑里，买断无月费。</p>
+          <div class="cta-row">
+            <a class="btn-primary" id="hero-cta" href="#early-bird" data-i18n="hero.cta">¥49 获取早鸟版</a>
+            <a class="btn-link" id="hero-github" href="https://github.com/cassieliang6709/utter" target="_blank" rel="noopener" data-i18n="hero.source">查看源码与构建脚本 ↗</a>
+          </div>
+        </div>
+
+        <div class="demo-box" aria-label="Interactive polish showcase">
+          <div class="demo-tabs" role="tablist">
+            <button type="button" class="demo-tab active" data-demo="0" data-i18n="demo.tab0">句中改口</button>
+            <button type="button" class="demo-tab" data-demo="1" data-i18n="demo.tab1">术语词表</button>
+            <button type="button" class="demo-tab" data-demo="2" data-i18n="demo.tab2">口语清理</button>
+          </div>
+          <div class="io-block io-raw">
+            <div class="io-label"><span data-i18n="demo.raw_label">ASR 原始转写</span><span>Qwen3-ASR-0.6B-4bit</span></div>
+            <p class="io-text" id="demo-raw"></p>
+          </div>
+          <div class="io-block io-clean">
+            <div class="io-label"><span data-i18n="demo.clean_label">Utter 本地润色输出</span><span id="demo-ms">198 ms</span></div>
+            <p class="io-text" id="demo-clean"></p>
+          </div>
+          <div class="demo-meta">
+            <span id="demo-note"></span>
+            <span>qwen3-0.6b-polish-v8b Q8_0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="wrap stats">
+        <div class="stat"><b>0.44 s</b><span data-i18n="stat.latency">松键上屏中位（M1 Pro 16 GB）</span></div>
+        <div class="stat"><b>610 MB</b><span data-i18n="stat.size">自训 0.6B Q8_0 权重体积</span></div>
+        <div class="stat"><b>100%</b><span data-i18n="stat.recall">留出集术语与数字保留率</span></div>
+        <div class="stat"><b>0 KB</b><span data-i18n="stat.cloud">上传云端的语音或文本</span></div>
+      </div>
+    </header>
+
+    <section id="pipeline">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="pipe.title">从按下快捷键到文字上屏，全部发生在本地</h2>
+          <p data-i18n="pipe.desc">基于开源 Voxt 精简为纯本地听写形态，内置静态编译 C++20 libllama 润色服务，首次打开自动经国内镜像拉取 610 MB 模型并校验 SHA-256。</p>
+        </div>
+        <div class="arch-card">
+          <svg class="arch-svg" viewBox="0 0 920 156" role="img" aria-label="Utter local pipeline">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M0,1 L9,5 L0,9" fill="none" stroke="#78716C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+            </defs>
+            <g font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',Inter,sans-serif">
+              <rect x="8" y="28" width="154" height="96" rx="10" fill="#FAF8F5" stroke="#E6E0D6"/>
+              <text x="22" y="56" font-size="11" fill="#78716C" font-family="ui-monospace,Menlo,monospace">01 INPUT</text>
+              <text x="22" y="80" font-size="14" font-weight="600" fill="#181715" id="svg-n1a">麦克风录音</text>
+              <text x="22" y="102" font-size="12" fill="#57534E" id="svg-n1b">Silero VAD + 20s 切段</text>
+
+              <line x1="162" y1="76" x2="194" y2="76" stroke="#78716C" stroke-width="1.5" marker-end="url(#arr)"/>
+
+              <rect x="196" y="28" width="166" height="96" rx="10" fill="#FAF8F5" stroke="#E6E0D6"/>
+              <text x="210" y="56" font-size="11" fill="#78716C" font-family="ui-monospace,Menlo,monospace">02 METAL ASR</text>
+              <text x="210" y="80" font-size="14" font-weight="600" fill="#181715">Qwen3-ASR 0.6B</text>
+              <text x="210" y="102" font-size="12" fill="#57534E" id="svg-n2b">4-bit · 松键让出 GPU</text>
+
+              <line x1="362" y1="76" x2="394" y2="76" stroke="#78716C" stroke-width="1.5" marker-end="url(#arr)"/>
+
+              <rect x="396" y="28" width="174" height="96" rx="10" fill="#FAF8F5" stroke="#E6E0D6"/>
+              <text x="410" y="56" font-size="11" fill="#C84B31" font-family="ui-monospace,Menlo,monospace">03 PREFIX REUSE</text>
+              <text x="410" y="80" font-size="14" font-weight="600" fill="#181715" id="svg-n3a">标点容错前缀复用</text>
+              <text x="410" y="102" font-size="12" fill="#57534E" id="svg-n3b">系统 KV 常驻 + 增量预填</text>
+
+              <line x1="570" y1="76" x2="602" y2="76" stroke="#78716C" stroke-width="1.5" marker-end="url(#arr)"/>
+
+              <rect x="604" y="28" width="170" height="96" rx="10" fill="#E8F5F0" stroke="#1F6F54" stroke-opacity="0.35"/>
+              <text x="618" y="56" font-size="11" fill="#1F6F54" font-family="ui-monospace,Menlo,monospace">04 C++20 ENGINE</text>
+              <text x="618" y="80" font-size="14" font-weight="600" fill="#181715">libllama Q8_0</text>
+              <text x="618" y="102" font-size="12" fill="#1F6F54" id="svg-n4b">ngram-simple · 198 ms</text>
+
+              <line x1="774" y1="76" x2="804" y2="76" stroke="#78716C" stroke-width="1.5" marker-end="url(#arr)"/>
+
+              <rect x="806" y="28" width="106" height="96" rx="10" fill="#181715"/>
+              <text x="820" y="56" font-size="11" fill="#A8A29E" font-family="ui-monospace,Menlo,monospace">05 OUT</text>
+              <text x="820" y="80" font-size="14" font-weight="600" fill="#FFFFFF" id="svg-n5a">光标上屏</text>
+              <text x="820" y="102" font-size="12" fill="#D6D3D1" id="svg-n5b">熔断护栏</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="bench-grid" id="bench">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th data-i18n="tbl.stage">版本 / 配置</th>
+                  <th class="num" data-i18n="tbl.med">松键中位耗时</th>
+                  <th class="num" data-i18n="tbl.long">38.7s 长录音</th>
+                  <th class="num" data-i18n="tbl.model">模型体积</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-i18n="tbl.r1">原生 Voxt（4B Q4_0，关闭本机边说边润色）</td>
+                  <td class="num">1.31 s</td>
+                  <td class="num">2.77 s</td>
+                  <td class="num">2.2 GB</td>
+                </tr>
+                <tr>
+                  <td data-i18n="tbl.r2">+ 本机流式润色 &amp; 标点容错复用（4B）</td>
+                  <td class="num">0.57 s</td>
+                  <td class="num">2.78 s</td>
+                  <td class="num">2.2 GB</td>
+                </tr>
+                <tr class="highlight">
+                  <td data-i18n="tbl.r3">Utter（自训 0.6B Q8_0 + C++20 libllama + 20s 切段）</td>
+                  <td class="num">0.44 s</td>
+                  <td class="num">0.51 s</td>
+                  <td class="num">610 MB</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="gates-box">
+            <h3 data-i18n="gates.title">v8b 量化与隐私门禁实测</h3>
+            <div class="gate-row"><span data-i18n="gates.g1">留出集术语与数字保留（40 条）</span><strong>100%</strong></div>
+            <div class="gate-row"><span data-i18n="gates.g2">Metal Q8_0 对齐 4090 bf16 相似度</span><strong>0.9824</strong></div>
+            <div class="gate-row"><span data-i18n="gates.g3">词表术语替换门禁（glossary）</span><strong>12 / 12</strong></div>
+            <div class="gate-row"><span data-i18n="gates.g4">句中改口纠错门禁（self-correction）</span><strong>8 / 10</strong></div>
+            <div class="gate-row"><span data-i18n="gates.g5">思考标签 / 隐私泄露探测</span><strong>0 / 60</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="early-bird">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="buy.title">国内早鸟买断内测（首期 50 席）</h2>
+          <p data-i18n="buy.desc">先服务真实有需求的 Mac 开发者与中英混排写作者。公证签名版 DMG 双击安装，无需终端放行。</p>
+        </div>
+
+        <div class="offer-grid">
+          <div class="offer-card">
+            <div class="price-row">
+              <span class="price-main" data-i18n="buy.price">¥49</span>
+              <span class="price-tag" data-i18n="buy.tag">一次性买断 · 无月费</span>
+            </div>
+            <ul class="offer-list">
+              <li data-i18n="buy.li1">Apple Developer ID 签名与公证版 Utter.dmg（arm64）</li>
+              <li data-i18n="buy.li2">内置静态 C++20 引擎与 v8b 模型（首启优先走 hf-mirror.com）</li>
+              <li data-i18n="buy.li3">含个人词典热词修正、20 秒长录音切段、隐私全本地存储</li>
+              <li data-i18n="buy.li4">含早鸟期全部 2.x 权重与客户端更新 + 作者反馈通道</li>
+            </ul>
+            <div class="scope-warn" data-i18n="buy.scope">适用边界：仅支持 Apple Silicon（M1–M4）Mac 且需 macOS 15 及以上，推荐 16 GB 及以上内存；当前 0.6B 润色模型针对中文口语与中英技术混排优化，纯外语或垂直法律/医学场景暂不保证效果。</div>
+            <a class="btn-primary" id="afdian-btn" href="#reserve-form" data-i18n="buy.btn">填写邮箱获取早鸟安装包</a>
+          </div>
+
+          <div class="form-card" id="reserve-form">
+            <h3 data-i18n="form.title">申请早鸟内测 / 接收下载链接</h3>
+            <form id="early-form" novalidate>
+              <div class="hp-field" aria-hidden="true">
+                <label for="website">Website</label>
+                <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="email" data-i18n="form.email_label">常用邮箱</label>
+                <input id="email" name="email" type="email" required data-i18n-ph="form.email_ph" placeholder="you@example.com">
+              </div>
+              <div class="field">
+                <label for="mac-spec" data-i18n="form.mac_label">你的 Mac 机型与内存</label>
+                <select id="mac-spec" name="mac_spec">
+                  <option value="M1/M2/M3/M4 16GB+" data-i18n="form.opt1">Apple Silicon 16 GB 及以上</option>
+                  <option value="M1/M2/M3/M4 24GB+" data-i18n="form.opt2">Apple Silicon 24 GB / 32 GB+</option>
+                  <option value="M1/M2/M3 8GB" data-i18n="form.opt3">Apple Silicon 8 GB（测试反馈）</option>
+                </select>
+              </div>
+              <button class="btn-primary" type="submit" data-i18n="form.submit">获取下载与付款方式</button>
+              <p class="form-status" id="form-status" aria-live="polite"></p>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="faq.title">常见问题</h2>
+        </div>
+        <div class="faq-grid">
+          <div class="faq-item">
+            <h3 data-i18n="faq.q1">安装后需要一直联网或买 API Key 吗？</h3>
+            <p data-i18n="faq.a1">不需要。只有第一次打开时会从国内镜像下载语音识别与 610 MB 润色权重，之后断网也能照常使用，不经过任何第三方云端 API。</p>
+          </div>
+          <div class="faq-item">
+            <h3 data-i18n="faq.q2">和开源版有什么关系？</h3>
+            <p data-i18n="faq.a2">Utter 基于 Apache 2.0 协议的 Voxt（SGLang-Omni）和 Qwen3 构建，客户端改动代码公开在 GitHub；早鸟付费对应签名公证成品包、持续微调的润色权重与国内镜像开箱体验。</p>
+          </div>
+          <div class="faq-item">
+            <h3 data-i18n="faq.q3">8 GB 内存的 MacBook Air 能跑吗？</h3>
+            <p data-i18n="faq.a3">润色引擎常驻内存约 918 MB，加上语音识别模型总占用在 1.6 GB 左右，8 GB 机器轻度使用可运行，但同时开大量浏览器标签或 IDE 时可能触发内存交换，因此官方推荐 16 GB+。</p>
+          </div>
+          <div class="faq-item">
+            <h3 data-i18n="faq.q4">如何升级和联系售后？</h3>
+            <p data-i18n="faq.a4">早鸟期内会通过你登记的邮箱发送新版本公证 DMG 链接与更新日志；遇到词表错纠或兼容问题可直接回邮或在 GitHub 提交诊断包。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <span data-i18n="footer.copy">Utter · 基于 SGLang-Omni Voxt（Apache 2.0）、Qwen3（Apache 2.0）与 llama.cpp（MIT）构建</span>
+      <div class="footer-links">
+        <a id="footer-github" href="https://github.com/cassieliang6709/utter" target="_blank" rel="noopener">GitHub</a>
+        <a id="footer-mail" href="mailto:liangyue3666@gmail.com" data-i18n="footer.contact">联系作者</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const DEMOS = {
+      zh: [
+        {
+          raw: "周二不对周三下午三点我们开个会讨论一下部署方案",
+          clean: "周三下午三点我们开个会讨论一下部署方案。",
+          ms: "63 ms",
+          note: "实机 v8b 输出 · 自动删掉改口前的错误时间「周二不对」"
+        },
+        {
+          raw: "开启艾瑟 KV 缓存以后多轮对话的首字延迟直接砍半",
+          clean: "开启 AetherKV 缓存以后多轮对话的首字延迟直接砍半。",
+          ms: "102 ms",
+          note: "实机 v8b 输出 · 命中个人词表 <glossary> 替换同音错词"
+        },
+        {
+          raw: "这个脚本依赖的是赛派里的优化函数然后把最大长度设成五百一十二不然长口述会截断",
+          clean: "这个脚本依赖的是 scipy 的优化函数，把最大长度设成 512，不然长口述会截断。",
+          ms: "161 ms",
+          note: "实机 v8b 输出 · 词表替换英文库名与阿拉伯数字规范化，零扩写"
+        }
+      ],
+      en: [
+        {
+          raw: "um let's meet Tuesday uh no Wednesday at 3pm to check the SGLang benchmark numbers",
+          clean: "Let's meet Wednesday at 3pm to check the SGLang benchmark numbers.",
+          ms: "88 ms",
+          note: "Live v8b output · removes fillers and retracted 'Tuesday' automatically"
+        },
+        {
+          raw: "开启艾瑟 KV 缓存以后多轮对话的首字延迟直接砍半",
+          clean: "开启 AetherKV 缓存以后多轮对话的首字延迟直接砍半。",
+          ms: "102 ms",
+          note: "Live v8b output · bilingual <glossary> match fixes homophone into AetherKV"
+        },
+        {
+          raw: "这个脚本依赖的是赛派里的优化函数然后把最大长度设成五百一十二不然长口述会截断",
+          clean: "这个脚本依赖的是 scipy 的优化函数，把最大长度设成 512，不然长口述会截断。",
+          ms: "161 ms",
+          note: "Live v8b output · restores library identifier and Arabic numerals with zero expansion"
+        }
+      ]
+    };
+
+    const COPY = {
+      zh: {
+        "page.title": "Utter — Apple Silicon 全离线语音听写与实时润色",
+        "page.desc": "Utter 是面向 Apple Silicon Mac 的全离线语音输入与文字润色工具：自训 610 MB Qwen3-0.6B 模型 + C++20 libllama 引擎，松键 0.44 秒上屏，零上传、无月费。",
+        "nav.pipeline": "架构",
+        "nav.bench": "实测",
+        "nav.buy": "早鸟版",
+        "hero.meta": "macOS 15+ · Apple Silicon · 100% 本地离线",
+        "hero.title": "按下说话，<br>松手 <em>0.44 秒</em> 出字。",
+        "hero.lede": "面向中文与中英技术混排的 Mac 本地语音听写与实时润色工具。自训 610 MB Qwen3-0.6B 模型搭配 C++20 libllama 引擎，音频和文本全程留在你的电脑里，买断无月费。",
+        "hero.cta": "¥49 获取早鸟版",
+        "hero.source": "查看源码与构建脚本 ↗",
+        "demo.tab0": "句中改口",
+        "demo.tab1": "术语词表",
+        "demo.tab2": "口语清理",
+        "demo.raw_label": "ASR 原始转写",
+        "demo.clean_label": "Utter 本地润色输出",
+        "stat.latency": "松键上屏中位（M1 Pro 16 GB）",
+        "stat.size": "自训 0.6B Q8_0 权重体积",
+        "stat.recall": "留出集术语与数字保留率",
+        "stat.cloud": "上传云端的语音或文本",
+        "pipe.title": "从按下快捷键到文字上屏，全部发生在本地",
+        "pipe.desc": "基于开源 Voxt 精简为纯本地听写形态，内置静态编译 C++20 libllama 润色服务，首次打开自动经国内镜像拉取 610 MB 模型并校验 SHA-256。",
+        "svg.n1a": "麦克风录音",
+        "svg.n1b": "Silero VAD + 20s 切段",
+        "svg.n2b": "4-bit · 松键让出 GPU",
+        "svg.n3a": "标点容错前缀复用",
+        "svg.n3b": "系统 KV 常驻 + 增量预填",
+        "svg.n4b": "ngram-simple · 198 ms",
+        "svg.n5a": "光标上屏",
+        "svg.n5b": "熔断护栏",
+        "tbl.stage": "版本 / 配置",
+        "tbl.med": "松键中位耗时",
+        "tbl.long": "38.7s 长录音",
+        "tbl.model": "模型体积",
+        "tbl.r1": "原生 Voxt（4B Q4_0，关闭本机边说边润色）",
+        "tbl.r2": "+ 本机流式润色 & 标点容错复用（4B）",
+        "tbl.r3": "Utter（自训 0.6B Q8_0 + C++20 libllama + 20s 切段）",
+        "gates.title": "v8b 量化与隐私门禁实测",
+        "gates.g1": "留出集术语与数字保留（40 条）",
+        "gates.g2": "Metal Q8_0 对齐 4090 bf16 相似度",
+        "gates.g3": "词表术语替换门禁（glossary）",
+        "gates.g4": "句中改口纠错门禁（self-correction）",
+        "gates.g5": "思考标签 / 隐私泄露探测",
+        "buy.title": "国内早鸟买断内测（首期 50 席）",
+        "buy.desc": "先服务真实有需求的 Mac 开发者与中英混排写作者。公证签名版 DMG 双击安装，无需终端放行。",
+        "buy.price": "¥49",
+        "buy.tag": "一次性买断 · 无月费",
+        "buy.li1": "Apple Developer ID 签名与公证版 Utter.dmg（arm64）",
+        "buy.li2": "内置静态 C++20 引擎与 v8b 模型（首启优先走 hf-mirror.com）",
+        "buy.li3": "含个人词典热词修正、20 秒长录音切段、隐私全本地存储",
+        "buy.li4": "含早鸟期全部 2.x 权重与客户端更新 + 作者反馈通道",
+        "buy.scope": "适用边界：仅支持 Apple Silicon（M1–M4）Mac 且需 macOS 15 及以上，推荐 16 GB 及以上内存；当前 0.6B 润色模型针对中文口语与中英技术混排优化，纯外语或垂直法律/医学场景暂不保证效果。",
+        "buy.btn": "填写邮箱获取早鸟安装包",
+        "form.title": "申请早鸟内测 / 接收下载链接",
+        "form.email_label": "常用邮箱",
+        "form.email_ph": "you@example.com",
+        "form.mac_label": "你的 Mac 机型与内存",
+        "form.opt1": "Apple Silicon 16 GB 及以上",
+        "form.opt2": "Apple Silicon 24 GB / 32 GB+",
+        "form.opt3": "Apple Silicon 8 GB（测试反馈）",
+        "form.submit": "获取下载与付款方式",
+        "form.err_email": "请输入有效的邮箱地址。",
+        "form.ok_sent": "已提交，我们会把早鸟下载链接与付款说明发到你的邮箱。",
+        "form.ok_mailto": "已为你生成邮件草稿，发送后即可收到签名版 Utter.dmg 与收款方式。",
+        "faq.title": "常见问题",
+        "faq.q1": "安装后需要一直联网或买 API Key 吗？",
+        "faq.a1": "不需要。只有第一次打开时会从国内镜像下载语音识别与 610 MB 润色权重，之后断网也能照常使用，不经过任何第三方云端 API。",
+        "faq.q2": "和开源版有什么关系？",
+        "faq.a2": "Utter 基于 Apache 2.0 协议的 Voxt（SGLang-Omni）和 Qwen3 构建，客户端改动代码公开在 GitHub；早鸟付费对应签名公证成品包、持续微调的润色权重与国内镜像开箱体验。",
+        "faq.q3": "8 GB 内存的 MacBook Air 能跑吗？",
+        "faq.a3": "润色引擎常驻内存约 918 MB，加上语音识别模型总占用在 1.6 GB 左右，8 GB 机器轻度使用可运行，但同时开大量浏览器标签或 IDE 时可能触发内存交换，因此官方推荐 16 GB+。",
+        "faq.q4": "如何升级和联系售后？",
+        "faq.a4": "早鸟期内会通过你登记的邮箱发送新版本公证 DMG 链接与更新日志；遇到词表错纠或兼容问题可直接回邮或在 GitHub 提交诊断包。",
+        "footer.copy": "Utter · 基于 SGLang-Omni Voxt（Apache 2.0）、Qwen3（Apache 2.0）与 llama.cpp（MIT）构建",
+        "footer.contact": "联系作者"
+      },
+      en: {
+        "page.title": "Utter — Offline Voice Dictation & Real-Time Polish for Apple Silicon",
+        "page.desc": "Local-only voice dictation and text clean-up for Apple Silicon Macs: fine-tuned 610 MB Qwen3-0.6B model + C++20 libllama engine, 0.44s median latency, zero cloud uploads, one-time buyout.",
+        "nav.pipeline": "Pipeline",
+        "nav.bench": "Benchmarks",
+        "nav.buy": "Early Access",
+        "hero.meta": "macOS 15+ · Apple Silicon · 100% Local Offline",
+        "hero.title": "Hold to speak.<br>Clean text in <em>0.44s</em>.",
+        "hero.lede": "Offline Mac dictation and live clean-up built for Chinese and bilingual technical speech. A 610 MB fine-tuned Qwen3-0.6B model on a static C++20 libllama engine keeps every word on your Mac, with no monthly subscription.",
+        "hero.cta": "Get Early Access (¥49)",
+        "hero.source": "View source & build scripts ↗",
+        "demo.tab0": "Self-correction",
+        "demo.tab1": "Glossary terms",
+        "demo.tab2": "Filler clean-up",
+        "demo.raw_label": "Raw ASR transcript",
+        "demo.clean_label": "Utter local polish output",
+        "stat.latency": "Release-to-paste median (M1 Pro 16 GB)",
+        "stat.size": "Fine-tuned 0.6B Q8_0 weights",
+        "stat.recall": "Holdout term & number retention",
+        "stat.cloud": "Audio or text sent to cloud",
+        "pipe.title": "Every millisecond stays on your Mac",
+        "pipe.desc": "Streamlined from open-source Voxt into a local-only app with a bundled C++20 libllama server. First launch fetches the 610 MB GGUF model with SHA-256 verification and automatic mirror fallback.",
+        "svg.n1a": "Mic capture",
+        "svg.n1b": "Silero VAD + 20s split",
+        "svg.n2b": "4-bit · yields GPU on stop",
+        "svg.n3a": "Prefix KV reuse",
+        "svg.n3b": "Pinned system KV + delta",
+        "svg.n4b": "ngram-simple · 198 ms",
+        "svg.n5a": "Paste text",
+        "svg.n5b": "Guardrails",
+        "tbl.stage": "Build / Configuration",
+        "tbl.med": "Release median",
+        "tbl.long": "38.7s clip",
+        "tbl.model": "Model size",
+        "tbl.r1": "Upstream Voxt (4B Q4_0, local live clean-up off)",
+        "tbl.r2": "+ Local live clean-up & punctuation-tolerant reuse (4B)",
+        "tbl.r3": "Utter (Fine-tuned 0.6B Q8_0 + C++20 libllama + 20s split)",
+        "gates.title": "v8b Quantization & Privacy Gates",
+        "gates.g1": "Holdout term & number recall (40 clips)",
+        "gates.g2": "Metal Q8_0 vs 4090 bf16 similarity",
+        "gates.g3": "Glossary term injection gate",
+        "gates.g4": "Mid-sentence self-correction gate",
+        "gates.g5": "Think-tag / PII privacy probe leaks",
+        "buy.title": "Early-Access Buyout (First 50 Seats)",
+        "buy.desc": "Built first for Mac developers and bilingual Chinese-English writers. Apple-signed & notarized DMG installs in one drag without terminal workarounds.",
+        "buy.price": "¥49",
+        "buy.tag": "One-time buyout · No subscription",
+        "buy.li1": "Apple Developer ID signed & notarized Utter.dmg (arm64)",
+        "buy.li2": "Bundled static C++20 engine + v8b Q8_0 weights (hf-mirror first)",
+        "buy.li3": "Personal glossary terms, 20s auto-chunking, 100% local storage",
+        "buy.li4": "All 2.x early-access model & app updates + direct author feedback",
+        "buy.scope": "Scope boundary: Apple Silicon (M1–M4) Macs running macOS 15+ only, 16 GB+ RAM recommended. The 0.6B polish weights target Chinese and bilingual tech dictation; pure non-Chinese or legal/medical jargon is not yet covered.",
+        "buy.btn": "Request Early-Access DMG",
+        "form.title": "Request Early Access / Download Link",
+        "form.email_label": "Email address",
+        "form.email_ph": "you@example.com",
+        "form.mac_label": "Your Mac & memory",
+        "form.opt1": "Apple Silicon 16 GB+",
+        "form.opt2": "Apple Silicon 24 GB / 32 GB+",
+        "form.opt3": "Apple Silicon 8 GB (beta feedback)",
+        "form.submit": "Get download & payment details",
+        "form.err_email": "Please enter a valid email address.",
+        "form.ok_sent": "Submitted. We will send your early-access DMG link and payment details shortly.",
+        "form.ok_mailto": "Email draft opened. Send it to receive the notarized Utter.dmg and payment link.",
+        "faq.title": "FAQ",
+        "faq.q1": "Does it require internet or an API key after setup?",
+        "faq.a1": "No. Only the first launch downloads the ASR weights and 610 MB polish model. After that it runs completely offline with zero third-party API calls.",
+        "faq.q2": "How does this relate to the open-source repo?",
+        "faq.a2": "Utter builds on Apache 2.0 Voxt (SGLang-Omni) and Qwen3, with client patches public on GitHub. Early access pays for the signed/notarized DMG, continuously curated weights, and mirror-first onboarding.",
+        "faq.q3": "Will it run on an 8 GB MacBook Air?",
+        "faq.a3": "The C++ polish engine uses ~918 MB RSS and total memory with ASR is ~1.6 GB. Light use works on 8 GB, but heavy multitasking with IDEs may swap, so 16 GB+ is recommended.",
+        "faq.q4": "How do updates and support work?",
+        "faq.a4": "Early-access buyers receive notarized 2.x DMG updates via email. You can reply directly or attach a diagnostic ZIP on GitHub for glossary or compatibility issues.",
+        "footer.copy": "Utter · Built on SGLang-Omni Voxt (Apache 2.0), Qwen3 (Apache 2.0), and llama.cpp (MIT)",
+        "footer.contact": "Contact author"
+      }
+    };
+
+    let activeLocale = "zh";
+    let activeDemo = 0;
+
+    function detectLocale() {
+      const cfg = window.PROJECT_CONFIG || {};
+      const q = new URLSearchParams(location.search).get("lang");
+      if (q === "en" || q === "zh") return q;
+      try {
+        const saved = localStorage.getItem("utter_locale");
+        if (saved === "en" || saved === "zh") return saved;
+      } catch (_) {}
+      if (cfg.DEFAULT_LOCALE === "en" || cfg.DEFAULT_LOCALE === "zh") return cfg.DEFAULT_LOCALE;
+      return (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+    }
+
+    function renderDemo() {
+      const item = DEMOS[activeLocale][activeDemo];
+      document.getElementById("demo-raw").textContent = item.raw;
+      document.getElementById("demo-clean").textContent = item.clean;
+      document.getElementById("demo-ms").textContent = item.ms;
+      document.getElementById("demo-note").textContent = item.note;
+      document.querySelectorAll(".demo-tab").forEach((btn, idx) => {
+        btn.classList.toggle("active", idx === activeDemo);
+      });
+    }
+
+    function applyLocale(locale, updateUrl) {
+      activeLocale = locale === "en" ? "en" : "zh";
+      const dict = COPY[activeLocale];
+      document.documentElement.lang = activeLocale === "zh" ? "zh-CN" : "en";
+      document.title = dict["page.title"];
+      const metaDesc = document.querySelector('meta[name="description"]');
+      if (metaDesc) metaDesc.setAttribute("content", dict["page.desc"]);
+
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const k = el.getAttribute("data-i18n");
+        if (k in dict) el.textContent = dict[k];
+      });
+      document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+        const k = el.getAttribute("data-i18n-html");
+        if (k in dict) el.innerHTML = dict[k];
+      });
+      document.querySelectorAll("[data-i18n-ph]").forEach((el) => {
+        const k = el.getAttribute("data-i18n-ph");
+        if (k in dict) el.setAttribute("placeholder", dict[k]);
+      });
+
+      ["n1a", "n1b", "n2b", "n3a", "n3b", "n4b", "n5a", "n5b"].forEach((id) => {
+        const el = document.getElementById("svg-" + id);
+        if (el && ("svg." + id) in dict) el.textContent = dict["svg." + id];
+      });
+
+      document.getElementById("lang-toggle").textContent = activeLocale === "zh" ? "EN" : "中文";
+      renderDemo();
+
+      if (updateUrl) {
+        try { localStorage.setItem("utter_locale", activeLocale); } catch (_) {}
+        const url = new URL(location.href);
+        url.searchParams.set("lang", activeLocale);
+        history.replaceState(null, "", url.toString());
+      }
+    }
+
+    (function init() {
+      const cfg = window.PROJECT_CONFIG || {};
+      if (cfg.GITHUB_URL) {
+        ["nav-github", "hero-github", "footer-github"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.href = cfg.GITHUB_URL;
+        });
+      }
+      if (cfg.CONTACT_EMAIL) {
+        const m = document.getElementById("footer-mail");
+        if (m) m.href = "mailto:" + cfg.CONTACT_EMAIL;
+      }
+      if (cfg.AFDIAN_URL) {
+        const b = document.getElementById("afdian-btn");
+        if (b) { b.href = cfg.AFDIAN_URL; b.target = "_blank"; b.rel = "noopener"; }
+      }
+
+      document.getElementById("lang-toggle").addEventListener("click", () => {
+        applyLocale(activeLocale === "zh" ? "en" : "zh", true);
+      });
+      document.querySelectorAll(".demo-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeDemo = Number(btn.getAttribute("data-demo")) || 0;
+          renderDemo();
+        });
+      });
+
+      const form = document.getElementById("early-form");
+      const statusEl = document.getElementById("form-status");
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const dict = COPY[activeLocale];
+        const hp = document.getElementById("website").value.trim();
+        if (hp) {
+          statusEl.className = "form-status ok";
+          statusEl.textContent = dict["form.ok_sent"];
+          form.reset();
+          return;
+        }
+        const email = document.getElementById("email").value.trim();
+        const spec = document.getElementById("mac-spec").value;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          statusEl.className = "form-status err";
+          statusEl.textContent = dict["form.err_email"];
+          return;
+        }
+        if (cfg.FORM_ENDPOINT) {
+          try {
+            const resp = await fetch(cfg.FORM_ENDPOINT, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify({ email, mac_spec: spec, locale: activeLocale, product: "utter-early-bird" })
+            });
+            if (!resp.ok) throw new Error("HTTP " + resp.status);
+            statusEl.className = "form-status ok";
+            statusEl.textContent = dict["form.ok_sent"];
+            form.reset();
+            return;
+          } catch (_) {}
+        }
+        const subject = encodeURIComponent(activeLocale === "zh" ? "申请 Utter 国内早鸟版（¥49）" : "Utter Early-Access Request");
+        const body = encodeURIComponent(
+          (activeLocale === "zh" ? "邮箱：" : "Email: ") + email + "\n" +
+          (activeLocale === "zh" ? "机型内存：" : "Mac spec: ") + spec + "\n" +
+          "Locale: " + activeLocale
+        );
+        statusEl.className = "form-status ok";
+        statusEl.textContent = dict["form.ok_mailto"];
+        window.location.href = "mailto:" + (cfg.CONTACT_EMAIL || "liangyue3666@gmail.com") + "?subject=" + subject + "&body=" + body;
+      });
+
+      applyLocale(detectLocale(), false);
+    })();
+  </script>
+</body>
+</html>
