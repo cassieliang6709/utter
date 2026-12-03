@@ -8,12 +8,24 @@ set -euo pipefail
 VOXT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$VOXT_DIR"
 
-OMNI_SRC="/Applications/Voxt.app/Contents/Resources/omni"
+# The Omni runtime. Default: Voxt.app's copy, staged once and kept. OMNI_SRC=DIR
+# (a runtime from scripts/build-omni.sh --out DIR, with the native ASR cache)
+# replaces whatever is staged with DIR's copy.
 OMNI_DST="$VOXT_DIR/resources/darwin-arm64/omni"
-
-if [ ! -d "$OMNI_DST/bin" ] && [ -d "$OMNI_SRC/bin" ]; then
+if [ -n "${OMNI_SRC:-}" ]; then
+  if [ ! -x "$OMNI_SRC/bin/qwen3_asr_server" ]; then
+    echo "no Omni runtime at $OMNI_SRC (bin/qwen3_asr_server): run scripts/build-omni.sh --out $OMNI_SRC" >&2
+    exit 1
+  fi
+  rm -rf "$OMNI_DST"
   mkdir -p "$OMNI_DST"
   cp -R "$OMNI_SRC/." "$OMNI_DST/"
+else
+  OMNI_SRC="/Applications/Voxt.app/Contents/Resources/omni"
+  if [ ! -d "$OMNI_DST/bin" ] && [ -d "$OMNI_SRC/bin" ]; then
+    mkdir -p "$OMNI_DST"
+    cp -R "$OMNI_SRC/." "$OMNI_DST/"
+  fi
 fi
 
 # Strip the 6 unused ASR server binaries (Utter is locked to Qwen3-ASR 0.6B + Silero VAD).
