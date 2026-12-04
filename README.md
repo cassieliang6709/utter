@@ -2,7 +2,7 @@
 
 Personal macOS voice dictation build derived from `Voxt/` in [sgl-project/sglang-omni](https://github.com/sgl-project/sglang-omni) (branch `cassie`). Both speech recognition (Qwen3-ASR 0.6B 4-bit) and LLM text polishing run locally on Apple Silicon, cutting median key-release-to-text latency from **1.31 s to 0.44 s** on an M1 Pro.
 
-Chinese engineering log and full build notes: [UTTER.md](UTTER.md) · Polishing inference stack & fine-tuning: [voxt-polish](https://github.com/cassieliang6709/voxt-polish)
+Website & early-bird signed build: [utter.cassieliang.com](https://utter.cassieliang.com) · Support on Afdian: [afdian.com/a/cassieliang](https://afdian.com/a/cassieliang) · Engineering log: [UTTER.md](UTTER.md) · Polishing inference & fine-tuning: [voxt-polish](https://github.com/cassieliang6709/voxt-polish)
 
 ## Benchmark (M1 Pro 16 GB)
 
