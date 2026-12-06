@@ -1,0 +1,63 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ece8f46..21ef3fc 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -167,6 +167,8 @@ if(MLX_BUILD_CUDA)
+ endif()
+ 
+ if(MLX_BUILD_METAL)
++  set(MLX_METAL_SDK macosx)
++  set(MLX_METAL_MIN_FLAG "-mmacosx-version-min")
+   find_library(METAL_LIB Metal)
+   find_library(FOUNDATION_LIB Foundation)
+   find_library(QUARTZ_LIB QuartzCore)
+@@ -222,6 +224,17 @@ if(MLX_BUILD_METAL)
+       OUTPUT_VARIABLE MLX_METAL_VERSION
+       OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+     message(STATUS "Metal version: ${MLX_METAL_VERSION}")
++  elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
++    # Note (utter-ios): kernels for the iPhone, compiled by the iphoneos SDK.
++    set(MLX_METAL_SDK iphoneos)
++    set(MLX_METAL_MIN_FLAG "-mios-version-min")
++    execute_process(
++      COMMAND
++        zsh "-c"
++        "echo \"__METAL_VERSION__\" | xcrun -sdk iphoneos metal -mios-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET} -E -x metal -P - | tail -1"
++      OUTPUT_VARIABLE MLX_METAL_VERSION
++      OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
++    message(STATUS "Metal version (iphoneos): ${MLX_METAL_VERSION}")
+   else()
+     set(MLX_METAL_VERSION 0)
+   endif()
+diff --git a/mlx/backend/metal/kernels/CMakeLists.txt b/mlx/backend/metal/kernels/CMakeLists.txt
+index 0789e53..05cf8b5 100644
+--- a/mlx/backend/metal/kernels/CMakeLists.txt
++++ b/mlx/backend/metal/kernels/CMakeLists.txt
+@@ -27,10 +27,10 @@ function(build_kernel_base TARGET SRCFILE DEPS)
+   endif()
+   if(NOT CMAKE_OSX_DEPLOYMENT_TARGET STREQUAL "")
+     set(METAL_FLAGS ${METAL_FLAGS}
+-                    "-mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}")
++                    "${MLX_METAL_MIN_FLAG}=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+   endif()
+   add_custom_command(
+-    COMMAND xcrun -sdk macosx metal ${METAL_FLAGS} -c ${SRCFILE}
++    COMMAND xcrun -sdk ${MLX_METAL_SDK} metal ${METAL_FLAGS} -c ${SRCFILE}
+             -I${PROJECT_SOURCE_DIR} -o ${TARGET}.air
+     DEPENDS ${SRCFILE} ${DEPS} ${BASE_HEADERS}
+     OUTPUT ${TARGET}.air
+@@ -199,12 +199,12 @@ endif()
+ 
+ set(METAL_LINK_FLAGS)
+ if(NOT CMAKE_OSX_DEPLOYMENT_TARGET STREQUAL "")
+-  set(METAL_LINK_FLAGS "-mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}")
++  set(METAL_LINK_FLAGS "${MLX_METAL_MIN_FLAG}=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+ endif()
+ 
+ add_custom_command(
+   OUTPUT ${MLX_METAL_PATH}/mlx.metallib
+-  COMMAND xcrun -sdk macosx metal ${METAL_LINK_FLAGS} ${KERNEL_AIR} -o
++  COMMAND xcrun -sdk ${MLX_METAL_SDK} metal ${METAL_LINK_FLAGS} ${KERNEL_AIR} -o
+           ${MLX_METAL_PATH}/mlx.metallib
+   DEPENDS ${KERNEL_AIR}
+   COMMENT "Building mlx.metallib"
