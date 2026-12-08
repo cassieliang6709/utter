@@ -28,6 +28,7 @@
   "Copy diagnostics": "复制诊断信息",
   "Copying to %s. Once the copy is checked, Voxt restarts to finish the move.": "正在复制到 %s。校验完成后，Voxt 会重启并完成移动。",
   "Copyright © 2026 the SGLang-Omni Team.": "Copyright © 2026 SGLang-Omni 团队。",
+  "Copyright © 2026 Utter.": "Copyright © 2026 Utter。",
   "Corner radius": "圆角",
   "Could not clear the history: %v": "无法清除历史：%v",
   "Could not erase: %v": "无法清除：%v",

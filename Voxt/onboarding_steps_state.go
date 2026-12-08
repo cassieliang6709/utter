@@ -52,6 +52,9 @@ func onboardingPresetTitle(translator *i18n.Translator, preset string) string {
 	case settings.PresetOption:
 		return translator.T("Right ⌥ (default)")
 	case settings.PresetFn:
+		if utterLockedUI {
+			return translator.T("fn")
+		}
 		return translator.T("fn (Auralink's keys)")
 	case settings.PresetCommand:
 		return translator.T("⌘ combination")
@@ -73,18 +76,32 @@ func buildOnboardingMore(translator *i18n.Translator, input onboardingViewStateI
 	state.PresetSelected = onboardingPresetTitle(translator, current)
 	switch current {
 	case settings.PresetOption:
-		state.PresetAbout = translator.T("Right ⌥: one-handed and Voxt's default. Good when fn is the Globe key or shared with Auralink.")
+		if utterLockedUI {
+			state.PresetAbout = translator.T("Right ⌥: one-handed and Utter's default.")
+		} else {
+			state.PresetAbout = translator.T("Right ⌥: one-handed and Voxt's default. Good when fn is the Globe key or shared with Auralink.")
+		}
 	case settings.PresetFn:
-		state.PresetAbout = translator.T("fn: matches Auralink and many Voxt 1.x setups. Watch for clashes with the Globe key and input sources.")
+		if utterLockedUI {
+			state.PresetAbout = translator.T("fn: tap or hold fn. Watch for clashes with the Globe key and input sources.")
+		} else {
+			state.PresetAbout = translator.T("fn: matches Auralink and many Voxt 1.x setups. Watch for clashes with the Globe key and input sources.")
+		}
 	case settings.PresetCommand:
 		state.PresetAbout = translator.T("⌘ combination: right ⌘ only, away from the letter keys. Good if you keep Option for typing.")
 	case settings.PresetMouseMiddle:
 		state.PresetAbout = translator.T("Middle mouse + fn⇧: click the wheel to transcribe, double-click to rewrite. Mouse shortcuts need Accessibility.")
 	}
 	if current == settings.PresetFn {
-		state.PresetWarnings = []string{
-			translator.T("Auralink uses fn too, so while it runs, both apps react to these keys."),
-			translator.T("macOS may react to fn too (the Globe key). If it gets in the way, set it to Do Nothing in System Settings → Keyboard."),
+		if utterLockedUI {
+			state.PresetWarnings = []string{
+				translator.T("macOS may react to fn too (the Globe key). If it gets in the way, set it to Do Nothing in System Settings → Keyboard."),
+			}
+		} else {
+			state.PresetWarnings = []string{
+				translator.T("Auralink uses fn too, so while it runs, both apps react to these keys."),
+				translator.T("macOS may react to fn too (the Globe key). If it gets in the way, set it to Do Nothing in System Settings → Keyboard."),
+			}
 		}
 	} else if current == settings.PresetMouseMiddle && !input.HotkeysInstalled {
 		state.PresetWarnings = []string{translator.T("Mouse-button shortcuts need Accessibility. Use Start in the guide, or grant it in Permissions.")}

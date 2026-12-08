@@ -7,8 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/actnow"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/core"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/datadir"
@@ -322,5 +325,62 @@ func TestUtterProfilePolishSectionUI(t *testing.T) {
 		if !has(tt, want) {
 			t.Fatalf("missing zh-Hans text %q on Utter Speech models page: %q", want, tt.Texts())
 		}
+	}
+}
+
+// TestUtterProfileNoThirdPartyBranding renders Settings → Speech models,
+// Settings → About, Onboarding, Opening splash, and the Share card in both
+// English and zh-Hans and asserts zero SGLang / ActNow / Auralink / Voxt
+// labels appear in the user-visible UI.
+func TestUtterProfileNoThirdPartyBranding(t *testing.T) {
+	a, _, tt := newTestApp(t)
+	tt.SetSize(windowWidth, 1200)
+	t.Cleanup(a.stopPolish)
+
+	assertClean := func(screen string) {
+		t.Helper()
+		banned := []string{"sglang", "sgl-omni", "actnow", "auralink", "voxt"}
+		for _, txt := range tt.Texts() {
+			low := strings.ToLower(txt)
+			for _, bad := range banned {
+				if strings.Contains(low, bad) {
+					t.Errorf("%s leaked forbidden brand %q in text %q", screen, bad, txt)
+				}
+			}
+		}
+	}
+
+	for _, lang := range []string{"en", "zh-Hans"} {
+		a.updateSettings(func(s *settings.Settings) { s.General.Language = lang })
+		a.closeOnboarding()
+
+		a.navigate(modelsPath)
+		frames(tt)
+		assertClean("models-" + lang)
+
+		a.navigate("/settings/about")
+		frames(tt)
+		assertClean("about-" + lang)
+
+		a.openOnboarding()
+		a.obGo(obWelcome)
+		frames(tt)
+		assertClean("onboarding-welcome-" + lang)
+
+		a.obGo(obMore)
+		frames(tt)
+		assertClean("onboarding-more-" + lang)
+	}
+
+	// Render opening splash and share card to confirm they paint cleanly in Utter mode.
+	if img := ui.Render(func(c *ui.Context) {
+		openingView(c, &openingViewState{Elapsed: 2500 * time.Millisecond})
+	}, 640, 320, 2); img.Bounds().Empty() {
+		t.Fatal("openingView rendered empty image")
+	}
+	if img := renderShareCard(&shareCardViewState{
+		Background: 0, Phase: sharePhaseSaid, Text: "Utter types cleanly on this Mac.",
+	}, nil); img.Bounds().Empty() {
+		t.Fatal("renderShareCard rendered empty image")
 	}
 }

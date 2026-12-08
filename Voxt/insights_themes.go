@@ -156,8 +156,12 @@ func insightsLockup(c *ui.Context, h float32, move int, elapsed time.Duration) u
 			pose = mascotPoseAt(move, p)
 		}
 		insightsMascotMark(c, h, pose)
-		ui.Image(c, shareWordmark()).Size(h*.8*443/173.0, h*.8)
-		ui.Image(c, shareAttribution()).Size(h*.5*777/118.0, h*.5).Margin(0, 0, 0, h*.07)
+		if utterLockedUI {
+			ui.Text(c, utterAppName).FontSize(h * .72).FontWeight(700).TextColor(shareWhite).SingleLine()
+		} else {
+			ui.Image(c, shareWordmark()).Size(h*.8*443/173.0, h*.8)
+			ui.Image(c, shareAttribution()).Size(h*.5*777/118.0, h*.5).Margin(0, 0, 0, h*.07)
+		}
 	})
 }
 

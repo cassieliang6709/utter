@@ -119,6 +119,9 @@ func presetTitleFor(translator *i18n.Translator, preset string) string {
 	case settings.PresetOption:
 		return translator.T("Right ⌥ (default)")
 	case settings.PresetFn:
+		if utterLockedUI {
+			return translator.T("fn")
+		}
 		return translator.T("fn (Auralink's keys)")
 	case settings.PresetCommand:
 		return translator.T("⌘ combination")
@@ -132,8 +135,14 @@ func presetTitleFor(translator *i18n.Translator, preset string) string {
 func presetAboutFor(translator *i18n.Translator, preset string) string {
 	switch preset {
 	case settings.PresetOption:
+		if utterLockedUI {
+			return translator.T("Right ⌥: one-handed and Utter's default.")
+		}
 		return translator.T("Right ⌥: one-handed and Voxt's default. Good when fn is the Globe key or shared with Auralink.")
 	case settings.PresetFn:
+		if utterLockedUI {
+			return translator.T("fn: tap or hold fn. Watch for clashes with the Globe key and input sources.")
+		}
 		return translator.T("fn: matches Auralink and many Voxt 1.x setups. Watch for clashes with the Globe key and input sources.")
 	case settings.PresetCommand:
 		return translator.T("⌘ combination: right ⌘ only, away from the letter keys. Good if you keep Option for typing.")
@@ -162,8 +171,11 @@ func buildShortcutPresetPickerViewState(translator *i18n.Translator, features se
 	}
 	switch current {
 	case settings.PresetFn:
+		if !utterLockedUI {
+			state.Warnings = append(state.Warnings,
+				translator.T("Auralink uses fn too, so while it runs, both apps react to these keys."))
+		}
 		state.Warnings = append(state.Warnings,
-			translator.T("Auralink uses fn too, so while it runs, both apps react to these keys."),
 			translator.T("macOS may react to fn too (the Globe key). If it gets in the way, set it to Do Nothing in System Settings → Keyboard."))
 	case settings.PresetMouseMiddle:
 		if !accessibilityInstalled {

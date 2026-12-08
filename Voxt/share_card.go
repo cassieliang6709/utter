@@ -147,8 +147,12 @@ func shareCardLeft(c *ui.Context, state *shareCardViewState, actions shareAction
 		ui.Column(c.Key("share-figure")).Height(figureH).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 			shareMascot(c, state, actions, u, chrome)
 		})
-		ui.Image(c, shareWordmark()).Size(34*443/173.0, 34)
-		ui.Image(c, shareAttribution()).Size(20*777/118.0, 20).Margin(10, 0, 0, 0)
+		if utterLockedUI {
+			ui.Text(c, utterAppName).FontSize(30).FontWeight(700).TextColor(shareWhite).SingleLine()
+		} else {
+			ui.Image(c, shareWordmark()).Size(34*443/173.0, 34)
+			ui.Image(c, shareAttribution()).Size(20*777/118.0, 20).Margin(10, 0, 0, 0)
+		}
 	})
 }
 

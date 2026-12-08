@@ -115,7 +115,7 @@ func (a *app) openOnboarding() {
 	}
 	a.ob.block, a.ob.hint = nil, ""
 	a.ob.found = nil
-	a.ob.legacyAvailable = legacyLibrary() != ""
+	a.ob.legacyAvailable = !utterLockedUI && legacyLibrary() != ""
 	a.recheckPermissions()
 	if a.ob.step == obModels {
 		a.obSurvey() // onboarding_models.go
@@ -247,7 +247,7 @@ func (a *app) obGo(step int) {
 	a.ob.block, a.ob.hint = nil, ""
 	switch a.ob.step {
 	case obWelcome:
-		a.ob.legacyAvailable = legacyLibrary() != ""
+		a.ob.legacyAvailable = !utterLockedUI && legacyLibrary() != ""
 	case obPermissions:
 		a.recheckPermissions()
 	case obModels:

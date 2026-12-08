@@ -2,7 +2,7 @@
   "name": "Utter",
   "identifier": "dev.cassie.utter",
   "version": "2.1.4",
-  "copyright": "Copyright © 2026 the SGLang-Omni Team. Licensed under the Apache License 2.0.",
+  "copyright": "Copyright © 2026 Utter. Licensed under the Apache License 2.0.",
   "out": "build",
   "urlSchemes": [
     "utter"

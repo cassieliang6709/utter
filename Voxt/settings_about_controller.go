@@ -143,7 +143,7 @@ func (a *app) selfCheckWith() {
 		}
 		// The data folder.
 		os.MkdirAll(data, 0o755)
-		if tmp, err := os.CreateTemp(data, ".voxtnew-check-*"); err != nil {
+		if tmp, err := os.CreateTemp(data, "."+utterFileSlug+"-check-*"); err != nil {
 			add("data", translator.T("Data folder"), "fail", translator.T("Cannot write in %s: %v", data, err))
 		} else {
 			tmp.Close()

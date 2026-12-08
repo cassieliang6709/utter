@@ -113,7 +113,7 @@ func dictionaryHeader(c *ui.Context, state *dictionaryViewState, actions diction
 			if menu.Item(i18n.T("Import…")).Chosen() {
 				actions.importTerms()
 			}
-			if state.LegacyImport && menu.Item(i18n.T("Import from Voxt 1.x…")).Chosen() {
+			if !utterLockedUI && state.LegacyImport && menu.Item(i18n.T("Import from Voxt 1.x…")).Chosen() {
 				actions.importLegacy()
 			}
 			if menu.Item(i18n.T("Export as CSV…")).Chosen() {

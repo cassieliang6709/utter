@@ -61,8 +61,12 @@ func openingView(c *ui.Context, state *openingViewState) {
 				ui.Image(c, openingPeach).Absolute().Left(152).Top(63).Size(24, 24).Opacity(peach).Scale(.35+.65*peach, .35+.65*peach)
 			})
 			ui.Column(c).Width(218).Gap(18).Children(func() {
-				ui.Image(c, openingWordmark).Size(218, 60).Opacity(wordmark).Translate(0, 4*(1-wordmark))
-				ui.Image(c, openingAttribution).Size(218, 29.08).Opacity(attribution).Translate(0, 4*(1-attribution))
+				if utterLockedUI {
+					ui.Text(c, utterAppName).FontSize(54).FontWeight(700).TextColor(ui.RGB(255, 255, 255)).SingleLine().Opacity(wordmark).Translate(0, 4*(1-wordmark))
+				} else {
+					ui.Image(c, openingWordmark).Size(218, 60).Opacity(wordmark).Translate(0, 4*(1-wordmark))
+					ui.Image(c, openingAttribution).Size(218, 29.08).Opacity(attribution).Translate(0, 4*(1-attribution))
+				}
 			})
 		})
 	})

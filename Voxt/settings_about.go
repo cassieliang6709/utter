@@ -21,7 +21,11 @@ func aboutDetails(c *ui.Context, state settingsAboutViewState) {
 	})
 	// The legal notices: the copyright, the licence (Apache-2.0), the
 	// source, and NOTICE (where the code came from, third parties).
-	caption(c, i18n.T("Copyright © 2026 the SGLang-Omni Team."))
+	if utterLockedUI {
+		caption(c, i18n.T("Copyright © 2026 Utter."))
+	} else {
+		caption(c, i18n.T("Copyright © 2026 the SGLang-Omni Team."))
+	}
 	caption(c, i18n.T("Voxt is licensed under the Apache License 2.0 and comes with no warranty."))
 	ui.Row(c.Key("about-licence")).Gap(px(t, sp3)).AlignItems(ui.Center).Wrap().Children(func() {
 		ui.Link(c.Key("about-licence-apache"), i18n.T("Licence"), licenceURL).FontSize(px(t, fsCaption))
