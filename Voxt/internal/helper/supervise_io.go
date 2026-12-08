@@ -232,11 +232,33 @@ func (p *proc) call(ctx context.Context, id, method string, params any, notify f
 		p.drop(id)
 		return nil, ctx.Err()
 	}
-	// Ask the helper to stop the job; it answers the job with "cancelled".
+	// Ask the helper to stop the job; retry briefly if the helper reports
+	// cancelled=false before the job finishes (capture.start may still be claiming
+	// its slot), avoiding an unnecessary CancelGrace kill/restart.
 	go func() {
-		cctx, cancel := context.WithTimeout(context.Background(), p.s.cfg.CancelGrace)
-		defer cancel()
-		p.call(cctx, "", proto.MethodJobCancel, proto.CancelParams{Job: id}, nil, &Trace{Start: time.Now()})
+		backoffs := []time.Duration{50 * time.Millisecond, 150 * time.Millisecond, 300 * time.Millisecond}
+		for attempt := 0; ; attempt++ {
+			if isClosed(c.done) {
+				return
+			}
+			cctx, cancel := context.WithTimeout(context.Background(), p.s.cfg.CancelGrace)
+			raw, err := p.call(cctx, "", proto.MethodJobCancel, proto.CancelParams{Job: id}, nil, &Trace{Start: time.Now()})
+			cancel()
+			if err == nil {
+				var res proto.CancelResult
+				if json.Unmarshal(raw, &res) == nil && res.Cancelled {
+					return
+				}
+			}
+			if attempt >= len(backoffs) || isClosed(c.done) {
+				return
+			}
+			select {
+			case <-c.done:
+				return
+			case <-time.After(backoffs[attempt]):
+			}
+		}
 	}()
 	grace := time.NewTimer(p.s.cfg.CancelGrace)
 	defer grace.Stop()

@@ -41,6 +41,10 @@ final class CaptureManager: @unchecked Sendable {
     let systemFile: CaptureFileConfig?
     private let lock = NSLock()
     private var runs = CaptureSlots<CaptureRun>()
+    private var pendingStarts = Set<String>()
+    private var pendingCancels: [String: Double] = [:]
+    private static let pendingCancelTTLMs = 30_000.0
+    private static let maxPendingCancels = 256
 
     init(out: Writer, environment env: [String: String] = ProcessInfo.processInfo.environment) {
         self.out = out
@@ -50,9 +54,36 @@ final class CaptureManager: @unchecked Sendable {
         if let systemFile { log("capture.system reads \(systemFile.path) instead of the system's sound (\(CaptureFileConfig.systemFileVariable): tests only)") }
     }
 
+    /// Records a capture.start / capture.system request synchronously on the
+    /// stdin thread before its async Task starts.
+    func registerStart(job: String) {
+        lock.withLock {
+            _ = pendingStarts.insert(job)
+        }
+    }
+
+    private func prunePendingCancelsLocked(now: Double) {
+        pendingCancels = pendingCancels.filter { now - $0.value <= Self.pendingCancelTTLMs }
+        if pendingCancels.count > Self.maxPendingCancels {
+            let keep = pendingCancels.sorted { $0.value > $1.value }.prefix(Self.maxPendingCancels)
+            pendingCancels = Dictionary(uniqueKeysWithValues: keep.map { ($0.key, $0.value) })
+        }
+    }
+
+    private func consumePendingCancelLocked(job: String) -> Bool {
+        prunePendingCancelsLocked(now: monotonicMs())
+        return pendingCancels.removeValue(forKey: job) != nil
+    }
+
     /// Starts the capture.start job, or capture.system's (system): the run
     /// answers it when it ends.
     func start(job: String, _ p: CaptureParams, system: Bool = false, clock: RequestClock) async throws {
+        defer {
+            lock.withLock { _ = pendingStarts.remove(job) }
+        }
+        if lock.withLock({ consumePendingCancelLocked(job: job) }) {
+            throw RPCError(Code.cancelled, "The recording was cancelled")
+        }
         if file == nil && !system {
             switch AVCaptureDevice.authorizationStatus(for: .audio) {
             case .authorized: break
@@ -65,15 +96,22 @@ final class CaptureManager: @unchecked Sendable {
             }
         }
         let r: CaptureRun = try lock.withLock {
+            if consumePendingCancelLocked(job: job) {
+                throw RPCError(Code.cancelled, "The recording was cancelled")
+            }
             let r = CaptureRun(out: out, job: job, params: p, system: system, file: system ? systemFile : file, t0: clock.received) { [weak self] ended in
                 self?.lock.withLock { self?.runs.release(ended) }
             }
             try runs.claim(system ? Method.captureSystem : Method.captureStart, job: job, r)
+            pendingStarts.remove(job)
             return r
         }
         do {
             try r.begin()
         } catch {
+            if r.wasEnded {
+                return
+            }
             lock.withLock { runs.release(r) }
             throw error
         }
@@ -85,10 +123,23 @@ final class CaptureManager: @unchecked Sendable {
         return r.finish(reason: CaptureReason.stopped)
     }
 
-    /// Discards the job's recording (it answers cancelled first).
+    /// Discards the job's recording (it answers cancelled first). If a
+    /// capture.start was registered but has not claimed its slot yet, records
+    /// the cancellation so start aborts without touching AVAudioEngine.
     func cancel(job: String) -> Bool {
-        guard let r = lock.withLock({ runs.run(job: job) }) else { return false }
-        return r.cancel()
+        let (existing, pending): (CaptureRun?, Bool) = lock.withLock {
+            let now = monotonicMs()
+            prunePendingCancelsLocked(now: now)
+            if let r = runs.run(job: job) {
+                return (r, false)
+            }
+            pendingCancels[job] = now
+            return (nil, pendingStarts.contains(job))
+        }
+        if let existing {
+            return existing.cancel()
+        }
+        return pending
     }
 
     func cancelAll() {
@@ -113,6 +164,8 @@ final class CaptureRun: @unchecked Sendable {
     private let rate: Int
     private let maxSamples: Int?
     private let queue = DispatchQueue(label: "voxtnew.capture", qos: .userInteractive)
+    // Lock order is strictly queue -> engineLock -> lock (engineLock is never held across queue.sync).
+    private let engineLock = NSLock()
     private let lock = NSLock()
 
     private var engine: AVAudioEngine?
@@ -160,13 +213,20 @@ final class CaptureRun: @unchecked Sendable {
         if let m = params.maxSeconds, m > 0 { maxSamples = Int(m * Double(rate)) } else { maxSamples = nil }
     }
 
+    var wasEnded: Bool { lock.withLock { ended } }
+
     /// Starts on the first device that starts, else the default input.
     func begin() throws {
+        if wasEnded { return }
         if let file {
-            return try startFile(file)
+            return try engineLock.withLock {
+                if wasEnded { return }
+                try startFile(file)
+            }
         }
         if system {
             return try queue.sync {
+                if wasEnded { return }
                 try startSystem()
                 let now = monotonicMs()
                 systemClock = SystemCaptureClock(sampleRate: rate, startedAt: now)
@@ -176,31 +236,44 @@ final class CaptureRun: @unchecked Sendable {
         }
         var reasons: [String] = []
         for uid in params.devices ?? [] where !uid.isEmpty {
-            do {
-                try startEngine(uid: uid)
-                break
-            } catch {
-                reasons.append(errorMessage(error))
-            }
-        }
-        if lock.withLock({ engine == nil }) {
-            if !reasons.isEmpty {
-                lock.withLock {
-                    fellBack = true
-                    fallbackReason = reasons.joined(separator: "; ")
+            let started: Bool = engineLock.withLock {
+                if wasEnded { return true }
+                do {
+                    try startEngine(uid: uid)
+                    return true
+                } catch {
+                    reasons.append(errorMessage(error))
+                    return false
                 }
             }
-            do {
-                try startEngine(uid: nil)
-            } catch {
-                throw RPCError(Code.deviceUnavailable, "No input could start: " + (reasons + [errorMessage(error)]).joined(separator: "; "),
-                               data: .object(["device": .string(params.devices?.first ?? "default")]))
+            if started { break }
+        }
+        if wasEnded { return }
+        var fallbackStarted = false
+        try engineLock.withLock {
+            if wasEnded { return }
+            if lock.withLock({ engine == nil }) {
+                if !reasons.isEmpty {
+                    lock.withLock {
+                        fellBack = true
+                        fallbackReason = reasons.joined(separator: "; ")
+                    }
+                }
+                do {
+                    try startEngine(uid: nil)
+                    fallbackStarted = !reasons.isEmpty
+                } catch {
+                    throw RPCError(Code.deviceUnavailable, "No input could start: " + (reasons + [errorMessage(error)]).joined(separator: "; "),
+                                   data: .object(["device": .string(params.devices?.first ?? "default")]))
+                }
             }
-            if !reasons.isEmpty {
-                out.logLine("warning", "capture: \(reasons.joined(separator: "; ")): recording from the default input", job: job)
+            if !wasEnded {
+                startWatchers()
             }
         }
-        startWatchers()
+        if fallbackStarted && !wasEnded {
+            out.logLine("warning", "capture: \(reasons.joined(separator: "; ")): recording from the default input", job: job)
+        }
     }
 
     /// Builds and starts an engine on uid (nil: the default input).
@@ -374,18 +447,23 @@ final class CaptureRun: @unchecked Sendable {
             }
             return endAsync(noAudio: "No input gave audio: \(deviceName(id)) delivered nothing on three consecutive starts")
         }
-        stopEngine()
-        let gone = !system && preferred.map { findDevice(uid: $0).map(isAlive) != true } ?? false
         var failure: Error?
-        for uid in system ? [nil] : restartOrder(devices: params.devices ?? [], current: preferred, gone: gone, toDefault: step == .default) {
-            do {
-                try system ? startSystem() : startEngine(uid: uid)
-                failure = nil
-                break
-            } catch {
-                failure = error
+        let gone = !system && preferred.map { findDevice(uid: $0).map(isAlive) != true } ?? false
+        let aborted = engineLock.withLock { () -> Bool in
+            if wasEnded { return true }
+            stopEngine()
+            for uid in system ? [nil] : restartOrder(devices: params.devices ?? [], current: preferred, gone: gone, toDefault: step == .default) {
+                do {
+                    try system ? startSystem() : startEngine(uid: uid)
+                    failure = nil
+                    break
+                } catch {
+                    failure = error
+                }
             }
+            return false
         }
+        if aborted { return }
         if let failure {
             return gone ? endAsync(reason: CaptureReason.deviceLost) : endAsync(noAudio: "restart failed: \(errorMessage(failure))")
         }
@@ -455,7 +533,9 @@ final class CaptureRun: @unchecked Sendable {
                 stopEngine()
             }
         } else {
-            stopEngine()
+            engineLock.withLock {
+                stopEngine()
+            }
         }
     }
 
@@ -524,9 +604,19 @@ final class CaptureRun: @unchecked Sendable {
     }
 
     private func teardown() {
-        watcher?.cancel()
-        if let o = configObserver { NotificationCenter.default.removeObserver(o) }
-        stopSource()
+        if system && file == nil {
+            stopSource()
+        } else {
+            engineLock.withLock {
+                watcher?.cancel()
+                watcher = nil
+                if let o = configObserver {
+                    NotificationCenter.default.removeObserver(o)
+                    configObserver = nil
+                }
+                stopEngine()
+            }
+        }
         onEnd(self)
     }
 

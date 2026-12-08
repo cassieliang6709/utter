@@ -348,6 +348,26 @@ func TestStuckCancelRestarts(t *testing.T) {
 	}
 }
 
+// TestCancelRetriesWhenHelperNotRegisteredYet: when capture.start has been
+// written to stdin but the helper has not registered the job yet, the first
+// job.cancel returns cancelled=false; the supervisor retries with backoff and
+// stops the job cleanly without hitting CancelGrace or restarting the helper.
+func TestCancelRetriesWhenHelperNotRegisteredYet(t *testing.T) {
+	h := start(t, "delay=capture.start:80,frame-ms=10")
+	h.ready(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	c := startCapture(ctx, h, "S3-race", proto.CaptureParams{})
+	wait(t, "capture in flight", func() bool { return len(h.sup.Status().Running) == 1 })
+	cancel()
+	<-c.done
+	if !errors.Is(c.err, &proto.Error{Code: proto.CodeCancelled}) {
+		t.Fatalf("raced cancel = %v, want CodeCancelled", c.err)
+	}
+	if st := h.sup.Status(); st.State != Ready || st.Restarts != 0 {
+		t.Errorf("helper restarted unexpectedly: state=%v restarts=%d", st.State, st.Restarts)
+	}
+}
+
 var fnTap = []proto.HotkeyBinding{
 	{ID: "transcribe/0", Modifiers: map[string]string{proto.ModFn: proto.SideAny}, Behavior: proto.BehaviorTap},
 	{ID: "translate/0", Modifiers: map[string]string{proto.ModFn: proto.SideAny, proto.ModShift: proto.SideAny}, Behavior: proto.BehaviorTap},

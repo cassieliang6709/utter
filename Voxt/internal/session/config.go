@@ -19,6 +19,10 @@ type Config struct {
 	// ordinary voice Transcribe; Resolve keeps the other feature paths compatible.
 	ResolveASR ASRResolver
 	ResolveLLM LLMResolver
+	// CheckASR runs a fast pre-check (e.g. os.Stat on a local model snapshot
+	// folder) before starting microphone capture. Returning a non-nil error
+	// fails the session immediately without launching a helper capture job.
+	CheckASR func(kind Kind, s settings.Settings) error
 	// Select reads the selection (nil: Translate and Rewrite never see
 	// one).
 	Select Selector

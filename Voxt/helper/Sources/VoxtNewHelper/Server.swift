@@ -180,7 +180,9 @@ final class Server: @unchecked Sendable {
             out.result(id, Empty())
             exit(0)
         case Method.captureStart:
-            // A job: it answers when the recording ends.
+            // Register synchronously on the stdin reader thread so an immediate
+            // job.cancel cannot race ahead of the capture Task claiming its slot.
+            capture.registerStart(job: id)
             Task {
                 do {
                     try await capture.start(job: id, try msg.decodeParams(CaptureParams.self), clock: clock)
@@ -190,6 +192,7 @@ final class Server: @unchecked Sendable {
             }
             return
         case Method.captureSystem:
+            capture.registerStart(job: id)
             Task {
                 do {
                     try await capture.start(job: id, try msg.decodeParams(SystemParams.self).capture, system: true, clock: clock)

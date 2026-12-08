@@ -20,6 +20,12 @@ func (r *run) listen() (string, bool) {
 		return "", false
 	}
 	cfg := r.m.cfg
+	if cfg.CheckASR != nil {
+		if err := cfg.CheckASR(r.req.Kind, r.settings); err != nil {
+			r.fail(&Problem{Code: ProblemASR, Err: err})
+			return "", false
+		}
+	}
 	// The recording, at once: the user is speaking already.
 	capCtx, capCancel := context.WithCancel(r.ctx)
 	defer capCancel()

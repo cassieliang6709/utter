@@ -225,6 +225,7 @@ func (a *app) openSessions() {
 		Resolve:           resolve,
 		ResolveASR:        resolveASR,
 		ResolveLLM:        resolveLLM,
+		CheckASR:          a.checkLocalASR,
 		History:           lib.store.History(),
 		Languages:         readingLanguages, // settings_locale.go
 		Glossary: func(ctx context.Context) ([]store.Term, error) {

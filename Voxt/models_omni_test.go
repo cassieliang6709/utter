@@ -22,6 +22,7 @@ import (
 	"github.com/sgl-project/sglang-omni/Voxt/internal/resident"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/session"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/settings"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/store"
 )
 
 // fakeOmni makes this test binary the app's Omni runtime (omnitest) and
@@ -452,4 +453,27 @@ func TestOpenOmniASRDetectsDeletedDirectoryAndEvictsCache(t *testing.T) {
 		t.Fatalf("cache not evicted: omniASR=%d omniVAD_nil=%v", asrLen, vadNil)
 	}
 	eventually(t, "models.Manager refreshes deleted model", func() bool { return !m.Installed(models.ASRFast) })
+}
+
+// TestCheckLocalASRDetectsMissingModelBeforeCapture verifies checkLocalASR
+// catches a deleted speech model directory synchronously before recording
+// starts, returning local.ErrNotInstalled and refreshing models.Manager.
+func TestCheckLocalASRDetectsMissingModelBeforeCapture(t *testing.T) {
+	m, _ := openTestModels(t, models.ASRFast, models.VADSilero)
+	a := &app{models: m}
+	a.local = local.NewLibrary(m, local.Openers{}, nil)
+	s := settings.Defaults()
+	s.Features.Transcribe.ASR = models.ASRFast
+
+	if err := a.checkLocalASR(store.KindTranscribe, s); err != nil {
+		t.Fatalf("checkLocalASR with installed model: %v", err)
+	}
+	if err := os.RemoveAll(m.Dir(models.ASRFast)); err != nil {
+		t.Fatal(err)
+	}
+	err := a.checkLocalASR(store.KindTranscribe, s)
+	if !errors.Is(err, local.ErrNotInstalled) {
+		t.Fatalf("checkLocalASR after dir removal = %v, want local.ErrNotInstalled", err)
+	}
+	eventually(t, "models.Manager refreshed after checkLocalASR", func() bool { return !m.Installed(models.ASRFast) })
 }

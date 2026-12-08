@@ -24,6 +24,8 @@ import (
 	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/models"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/omni"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/session"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/settings"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/store"
 )
 
@@ -329,6 +331,58 @@ func (a *app) unloadOmni(id string) {
 	if rt != nil {
 		rt.Unload(id)
 	}
+}
+
+// checkLocalASR verifies that the selected local Omni speech model's directory
+// still exists on disk before starting microphone capture. If a required helper
+// dependency (such as vad.silero) is missing while the main model is present,
+// it queues a background repair download without blocking dictation.
+func (a *app) checkLocalASR(kind session.Kind, s settings.Settings) error {
+	if a.models == nil || a.local == nil {
+		return nil
+	}
+	selected, ok := chooseFeatureModel(s, a.local.Installed(local.ASR), local.ASR, string(kind))
+	if !ok {
+		return nil
+	}
+	cm, found := models.Lookup(selected.ID)
+	if !found || cm.Runtime != models.Omni {
+		return nil
+	}
+	dir := a.models.Dir(selected.ID)
+	if dir == "" {
+		return nil
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		a.invalidateOmniCache()
+		go a.models.Refresh()
+		return &asr.Error{Kind: asr.KindConfig, Provider: omni.Provider, Detail: "the model's folder is missing: " + dir, Err: fmt.Errorf("%w: %s", local.ErrNotInstalled, dir)}
+	}
+	for _, need := range cm.Needs {
+		needDir := a.models.Dir(need)
+		if needDir == "" {
+			a.repairMissingNeed(selected.ID, need)
+			continue
+		}
+		if fi, err := os.Stat(needDir); err != nil || !fi.IsDir() {
+			a.repairMissingNeed(selected.ID, need)
+		}
+	}
+	return nil
+}
+
+func (a *app) repairMissingNeed(modelID, needID string) {
+	a.omniLog("warning", fmt.Sprintf("%s needs %s, which is missing on disk: queuing repair download", modelID, needID))
+	if needID == models.VADSilero {
+		a.omniMu.Lock()
+		a.omniVAD, a.omniDir = nil, ""
+		a.omniMu.Unlock()
+	}
+	m := a.models
+	go func() {
+		m.Refresh()
+		_ = m.Download(modelID)
+	}()
 }
 
 // invalidateOmniCache drops cached ASR/VAD handles after a missing-directory
