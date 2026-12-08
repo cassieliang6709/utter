@@ -410,7 +410,7 @@ func (a *app) sessionEnded(s session.Snapshot) {
 			n := sessionNotice{text: text, more: more, action: action, warn: p.Degraded || p.Code == session.ProblemNoSpeech, over: back}
 			if p.Code == session.ProblemNoSpeech {
 				n.hold = noSpeechTime
-			} else if missingModel || p.Code == session.ProblemNoASR {
+			} else if missingModel {
 				n.hold = missingModelNoticeTime
 			}
 			if p.Code == session.ProblemASR && s.Recording && !missingModel {
