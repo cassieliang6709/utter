@@ -109,6 +109,8 @@ func cardActionLabelFor(translator *i18n.Translator, link string) string {
 	switch link {
 	case linkRestartHelper:
 		return translator.T("Restart helper")
+	case linkRetryPolish:
+		return translator.T("Retry")
 	case linkRelaunch:
 		return translator.T("Restart Voxt")
 	case modelsPath:

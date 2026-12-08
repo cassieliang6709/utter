@@ -143,6 +143,8 @@ func draftRow(c *ui.Context, draft *modelDraftViewState, actions modelsActions) 
 			})
 			if draft.NeedsDownload {
 				caption(c.Key("needs"), i18n.T("Download the draft model to use this."))
+			} else if !draft.Installed && !draft.On && draft.Progress == nil {
+				caption(c.Key("opt-in"), i18n.T("Optional. Turn on to download and speed up recognition."))
 			}
 			caption(c.Key("size"), draft.SizeText)
 		})

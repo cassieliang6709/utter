@@ -477,3 +477,25 @@ func TestCheckLocalASRDetectsMissingModelBeforeCapture(t *testing.T) {
 	}
 	eventually(t, "models.Manager refreshed after checkLocalASR", func() bool { return !m.Installed(models.ASRFast) })
 }
+
+// TestCheckLocalASRRepairsMissingNeedWhenMainModelExists verifies that if the
+// main speech model directory exists on disk while its VAD dependency is
+// missing, checkLocalASR does not block recognition and refreshes/triggers
+// repair of the missing dependency.
+func TestCheckLocalASRRepairsMissingNeedWhenMainModelExists(t *testing.T) {
+	m, _ := openTestModels(t, models.ASRFast, models.VADSilero)
+	a := &app{models: m}
+	a.local = local.NewLibrary(m, local.Openers{}, nil)
+	s := settings.Defaults()
+	s.Features.Transcribe.ASR = models.ASRFast
+
+	if err := os.RemoveAll(m.Dir(models.VADSilero)); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.checkLocalASR(store.KindTranscribe, s); err != nil {
+		t.Fatalf("checkLocalASR should not fail when only VAD is missing: %v", err)
+	}
+	eventually(t, "models.Manager marks missing vad.silero uninstalled", func() bool {
+		return !m.Installed(models.VADSilero)
+	})
+}

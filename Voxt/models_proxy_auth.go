@@ -83,7 +83,7 @@ func (a *app) saveProxyAuth(host, user, password string) {
 				log.Printf("network: the old proxy's password: %v", err)
 			}
 		}
-		if err := keys.Set(proxyAccount(host), "Voxt proxy "+host, password); err != nil {
+		if err := keys.Set(proxyAccount(host), utterAppName+" proxy "+host, password); err != nil {
 			log.Printf("network: the proxy's password: %s", strings.ReplaceAll(err.Error(), password, "[password]"))
 			a.post(func() { a.toast(i18n.T("Could not save the proxy's password in the Keychain.")) })
 		}

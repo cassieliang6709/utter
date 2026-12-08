@@ -10,9 +10,13 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/sgl-project/sglang-omni/Voxt/internal/actnow"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/core"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/i18n"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/llm"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/settings"
 )
@@ -136,5 +140,105 @@ func TestDownloadStallsThenGoesOn(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(path); !bytes.Equal(got, body) {
 		t.Errorf("the file was not put together right (%d bytes)", len(got))
+	}
+}
+
+func TestEnsurePolishModelVerifiesExistingAndRedownloadsCorrupted(t *testing.T) {
+	prevDelay := polishRetryDelay
+	polishRetryDelay = time.Millisecond
+	t.Cleanup(func() { polishRetryDelay = prevDelay })
+
+	body := []byte("valid polish gguf payload for checksum check")
+	sum := sha256.Sum256(body)
+	goodSHA := hex.EncodeToString(sum[:])
+
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.ServeContent(w, r, "model.gguf", time.Time{}, bytes.NewReader(body))
+	}))
+	defer srv.Close()
+
+	a := &app{}
+	path := filepath.Join(t.TempDir(), "polish", "model.gguf")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Corrupted existing file must be detected, removed, and re-downloaded.
+	if err := os.WriteFile(path, []byte("truncated-bad-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ensurePolishModelWith(context.Background(), srv.Client(), []string{srv.URL + "/"}, "model.gguf", path, goodSHA); err != nil {
+		t.Fatalf("ensurePolishModelWith failed: %v", err)
+	}
+	if hits != 1 {
+		t.Fatalf("expected 1 download hit after corrupt file, got %d", hits)
+	}
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, body) {
+		t.Fatalf("downloaded file mismatch: got %q", got)
+	}
+
+	// Second call with valid file must not hit network.
+	if err := a.ensurePolishModelWith(context.Background(), srv.Client(), []string{srv.URL + "/"}, "model.gguf", path, goodSHA); err != nil {
+		t.Fatalf("second ensurePolishModelWith failed: %v", err)
+	}
+	if hits != 1 {
+		t.Fatalf("expected valid file to skip network, got %d hits", hits)
+	}
+}
+
+func TestPolishHTTPClientAndHostsUsesNetworkConfig(t *testing.T) {
+	t.Setenv("HF_ENDPOINT", "")
+	home := t.TempDir()
+	prefs := settings.Defaults()
+	prefs.Network.HFEndpoints = "official"
+	prefs.Network.Proxy = "http://127.0.0.1:7890"
+	a := &app{
+		storageState: storageState{dataHome: home},
+		prefs:        prefs,
+	}
+	a.fam = actnow.Open(actnow.Config{
+		Standalone: true,
+		Dir:        defaultFamilyConfig(a).Dir,
+		BundleID:   selfBundleID,
+	}, prefs)
+
+	client, hosts := a.polishHTTPClientAndHosts()
+	if client == nil || client == http.DefaultClient {
+		t.Fatalf("expected custom proxy-configured *http.Client, got %v", client)
+	}
+	if len(hosts) == 0 || hosts[0] != "https://huggingface.co/" {
+		t.Fatalf("expected official endpoint first when configured, got %v", hosts)
+	}
+}
+
+func TestRunPolishEngineGivesUpAfterThreeQuickExits(t *testing.T) {
+	prevDelay := polishEngineRestartDelay
+	polishEngineRestartDelay = time.Millisecond
+	t.Cleanup(func() { polishEngineRestartDelay = prevDelay })
+
+	var logs []string
+	gaveUp := runPolishEngine(context.Background(), "/usr/bin/false", "m", "p", func(level, msg string) {
+		logs = append(logs, level+":"+msg)
+	})
+	if !gaveUp {
+		t.Fatal("expected runPolishEngine to report gaveUp=true after 3 quick exits")
+	}
+	joined := strings.Join(logs, "\n")
+	if !strings.Contains(joined, "error:clean-up engine keeps exiting") {
+		t.Fatalf("expected final error log, got: %s", joined)
+	}
+}
+
+func TestPolishNoticeRetryAction(t *testing.T) {
+	tr := i18n.NewTranslator("en")
+	state := buildNoticeViewState(tr, core.Notification{
+		ID:       problemPolish,
+		Severity: core.SeverityWarning,
+		Title:    "Could not download the clean-up model",
+		Link:     linkRetryPolish,
+	})
+	if state.ActionLabel != "Retry" {
+		t.Fatalf("ActionLabel = %q, want Retry", state.ActionLabel)
 	}
 }

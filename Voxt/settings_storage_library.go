@@ -25,7 +25,7 @@ var chooseLibraryFile = func(a *app, then func(string)) {
 }
 
 func (a *app) exportLibrary() {
-	name := "Voxt-" + time.Now().Format("2006-01-02") + ".voxtlibrary"
+	name := utterAppName + "-" + time.Now().Format("2006-01-02") + ".voxtlibrary"
 	chooseExportFile(a, i18n.T("Export library"), name, func(dst string) {
 		dir := a.dataDir()
 		a.async(func() {

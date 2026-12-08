@@ -78,10 +78,10 @@ func generalSettings(c *ui.Context, state settingsGeneralViewState, actions sett
 				}
 			})
 		})
-
-		sectionTitle(c, i18n.T("Getting started"))
-		onboardingRow(c, actions) // onboarding_view.go
 	}
+
+	sectionTitle(c, i18n.T("Getting started"))
+	onboardingRow(c, actions) // onboarding_view.go
 }
 
 func settingsLanguageLabels(options []settingsLanguageViewState) []string {

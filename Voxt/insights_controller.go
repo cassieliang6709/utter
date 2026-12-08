@@ -174,7 +174,7 @@ func (a *app) copyInsightsShare() {
 func (a *app) saveInsightsShare() {
 	now := a.now()
 	face := a.insightsFace(now)
-	name := "Voxt-" + face.Kind + "-" + activity.DayKey(now) + ".png"
+	name := utterAppName + "-" + face.Kind + "-" + activity.DayKey(now) + ".png"
 	chooseInsightsFile(a, name, func(destination string) {
 		picture := renderInsightsCard(&face)
 		a.async(func() {

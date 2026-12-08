@@ -48,6 +48,11 @@ var polishHosts = []string{"https://hf-mirror.com/", "https://huggingface.co/"}
 
 var polishEndpoint = "http://127.0.0.1:" + strconv.Itoa(polishPort) + "/v1"
 
+var (
+	polishRetryDelay         = 3 * time.Second
+	polishEngineRestartDelay = 2 * time.Second
+)
+
 // adoptPolish gives settings with no language model set up the bundled
 // clean-up model as the custom service; false when there was one.
 func adoptPolish(s *settings.Settings) bool {
@@ -108,20 +113,40 @@ func (a *app) startPolish() {
 	run.done.Add(1)
 	go func() {
 		defer run.done.Done()
+		defer a.post(func() {
+			if a.polish == run {
+				a.polish = nil
+			}
+		})
 		if err := a.ensurePolishModel(ctx, model); err != nil {
 			if ctx.Err() == nil {
 				a.polishLog("error", "clean-up model download: "+err.Error())
 				a.post(func() {
 					a.setProblem(problemPolish, "download", &core.Notification{Severity: core.SeverityWarning,
 						Title: i18n.T("Could not download the clean-up model"),
-						Body:  i18n.T("Transcribe types the text as recognised until it is ready. Voxt tries again at its next start.")})
+						Body:  i18n.T("Transcribe types the text as recognised until it is ready. Click Retry or restart Voxt to try again."),
+						Link:  linkRetryPolish})
 				})
 			}
 			return
 		}
 		a.post(func() { a.setProblem(problemPolish, "", nil) })
-		runPolishEngine(ctx, bin, model, prompt, a.polishLog)
+		if runPolishEngine(ctx, bin, model, prompt, a.polishLog) && ctx.Err() == nil {
+			a.post(func() {
+				a.setProblem(problemPolish, "engine", &core.Notification{Severity: core.SeverityWarning,
+					Title: i18n.T("Clean-up engine stopped"),
+					Body:  i18n.T("The local clean-up engine exited repeatedly. Transcribe types the text as recognised until it restarts."),
+					Link:  linkRetryPolish})
+			})
+		}
 	}()
+}
+
+// retryPolish stops any finished/failed polish run and starts again.
+func (a *app) retryPolish() {
+	a.stopPolish()
+	a.setProblem(problemPolish, "", nil)
+	a.startPolish()
 }
 
 // stopPolish stops the download and the engine (quit).
@@ -133,11 +158,80 @@ func (a *app) stopPolish() {
 	}
 }
 
-// ensurePolishModel downloads the model to path unless it is there,
-// checked against polishModelSHA, showing its progress.
+// polishHTTPClientAndHosts builds the HTTP client (respecting system or
+// custom proxy from Network settings) and ordered Hugging Face hosts.
+func (a *app) polishHTTPClientAndHosts() (*http.Client, []string) {
+	client := http.DefaultClient
+	var hosts []string
+	addHost := func(raw string) {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return
+		}
+		if !strings.HasSuffix(raw, "/") {
+			raw += "/"
+		}
+		for _, existing := range hosts {
+			if existing == raw {
+				return
+			}
+		}
+		hosts = append(hosts, raw)
+	}
+	if env := os.Getenv("HF_ENDPOINT"); env != "" {
+		addHost(env)
+	}
+	if a.fam != nil {
+		n := a.networkFor(a.prefs)
+		if n.Client != nil {
+			client = n.Client
+		}
+		for _, ep := range n.Endpoints {
+			addHost(ep)
+		}
+	}
+	for _, h := range polishHosts {
+		addHost(h)
+	}
+	return client, hosts
+}
+
+// verifyFileSHA checks that path exists, is non-empty, and matches want SHA-256.
+func verifyFileSHA(path, want string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if fi.Size() == 0 {
+		return fmt.Errorf("empty file")
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	return checkSum(h, want)
+}
+
+// ensurePolishModel downloads the model to path unless a valid copy is
+// already there, checked against polishModelSHA, showing its progress.
 func (a *app) ensurePolishModel(ctx context.Context, path string) error {
+	client, hosts := a.polishHTTPClientAndHosts()
+	return a.ensurePolishModelWith(ctx, client, hosts, polishModelPath, path, polishModelSHA)
+}
+
+func (a *app) ensurePolishModelWith(ctx context.Context, client *http.Client, hosts []string, relPath, path, wantSHA string) error {
 	if _, err := os.Stat(path); err == nil {
-		return nil
+		if err := verifyFileSHA(path, wantSHA); err == nil {
+			return nil
+		} else {
+			a.polishLog("warning", "existing clean-up model failed integrity check ("+err.Error()+"); removing to re-download")
+			_ = os.Remove(path)
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -156,14 +250,13 @@ func (a *app) ensurePolishModel(ctx context.Context, path string) error {
 				Body:  i18n.T("%d%% of %d MB. Transcribe types the text as recognised until it is ready.", pct, mb)})
 		})
 	}
-	// Attempts go on, Hugging Face and its mirror in turn, while they
-	// bring bytes; six in a row that bring nothing give up until the next
-	// start.
+	// Attempts go on, configured endpoints and mirrors in turn, while they
+	// bring bytes; six in a row that bring nothing give up until retried.
 	var err error
 	for attempt, idle := 0, 0; idle < 6; attempt++ {
-		host := polishHosts[attempt%len(polishHosts)]
+		host := hosts[attempt%len(hosts)]
 		before := partSize(path)
-		if err = downloadVerified(ctx, http.DefaultClient, host+polishModelPath, path, polishModelSHA, polishStall, progress); err == nil || ctx.Err() != nil {
+		if err = downloadVerified(ctx, client, host+relPath, path, wantSHA, polishStall, progress); err == nil || ctx.Err() != nil {
 			return err
 		}
 		if partSize(path) > before {
@@ -175,7 +268,7 @@ func (a *app) ensurePolishModel(ctx context.Context, path string) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(3 * time.Second):
+		case <-time.After(polishRetryDelay):
 		}
 	}
 	return err
@@ -312,8 +405,8 @@ func (p *progressReader) Read(b []byte) (int, error) {
 
 // runPolishEngine runs the engine until ctx ends, starting it again after
 // it exits; it gives up after three exits within a minute of starting
-// (the port taken, a broken model).
-func runPolishEngine(ctx context.Context, bin, model, prompt string, log func(level, msg string)) {
+// (the port taken, a broken model) and reports true when it gave up.
+func runPolishEngine(ctx context.Context, bin, model, prompt string, log func(level, msg string)) bool {
 	quick := 0
 	for ctx.Err() == nil && quick < 3 {
 		start := time.Now()
@@ -322,7 +415,7 @@ func runPolishEngine(ctx context.Context, bin, model, prompt string, log func(le
 		cmd.Stdout, cmd.Stderr = polishLogWriter{log}, polishLogWriter{log}
 		err := cmd.Run()
 		if ctx.Err() != nil {
-			return
+			return false
 		}
 		log("warning", fmt.Sprintf("clean-up engine exited: %v", err))
 		if time.Since(start) < time.Minute {
@@ -330,14 +423,20 @@ func runPolishEngine(ctx context.Context, bin, model, prompt string, log func(le
 		} else {
 			quick = 0
 		}
+		if quick >= 3 {
+			break
+		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(2 * time.Second):
+			return false
+		case <-time.After(polishEngineRestartDelay):
 		}
 	}
 	if quick >= 3 {
 		log("error", "clean-up engine keeps exiting; not starting it again")
+		return true
 	}
+	return false
 }
 
 type polishLogWriter struct{ log func(level, msg string) }

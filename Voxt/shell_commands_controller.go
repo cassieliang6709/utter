@@ -110,9 +110,7 @@ func (a *app) commands() []command {
 		add("check-updates", view, i18n.T("Check for Updates…"), "Check for Updates", "", true, a.checkForUpdates)
 	}
 	add("llm-debug", view, i18n.T("Language model debug"), "Language model debug prompts", "", true, func() { a.navigate(llmDebugPath) })
-	if !utterLockedUI {
-		add("setup-guide", view, i18n.T("Open setup guide"), "Open setup guide onboarding", "", true, a.openOnboarding)
-	}
+	add("setup-guide", view, i18n.T("Open setup guide"), "Open setup guide onboarding", "", true, a.openOnboarding)
 
 	look := i18n.T("Appearance")
 	for _, th := range []struct{ id, title, en string }{

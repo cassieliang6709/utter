@@ -237,7 +237,7 @@ func (a *app) saveProviderDialog() {
 	key, _ := secrets.Clean(d.key)
 	remove, kind := d.removeKey, d.kind
 	sv, acct := lookupService(kind, p.ID), providers.Account(kind, p.ID)
-	label := "Voxt " + sv.name + " API key"
+	label := utterAppName + " " + sv.name + " API key"
 	d.saving = true
 	kr := a.keys
 	a.async(func() {

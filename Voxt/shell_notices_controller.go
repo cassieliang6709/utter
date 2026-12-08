@@ -22,9 +22,12 @@ const (
 	problemHelper = "problem/helper"
 )
 
-// linkRestartHelper is the link of the helper's card: its action
-// restarts the helper (noticeAction), it is not a deep link.
-const linkRestartHelper = "action:restart-helper"
+// linkRestartHelper and linkRetryPolish are notification card actions
+// (noticeAction), not deep links.
+const (
+	linkRestartHelper = "action:restart-helper"
+	linkRetryPolish   = "action:retry-polish"
+)
 
 // noticesState is the notifications' part of the app (main thread).
 type noticesState struct {
@@ -105,6 +108,9 @@ func (a *app) problemSeen(id string) {
 // of the problem it is), unless the same shows already or the user
 // dismissed this form of it this run; nil withdraws it (solved).
 func (a *app) setProblem(id, code string, n *core.Notification) {
+	if a.notes == nil {
+		return
+	}
 	i := slices.IndexFunc(a.notices, func(x core.Notification) bool { return x.ID == id })
 	if n == nil {
 		delete(a.problemDismissed, id)
@@ -196,6 +202,9 @@ func (a *app) cardAction(n core.Notification) {
 	switch n.Link {
 	case linkRestartHelper:
 		a.restartHelper()
+		return
+	case linkRetryPolish:
+		a.retryPolish()
 		return
 	case linkRelaunch:
 		a.relaunch() // updates.go

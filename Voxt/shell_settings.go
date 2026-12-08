@@ -300,13 +300,11 @@ func settingsSection(c *ui.Context, r *ui.Route, state settingsDialogViewState, 
 // over Settings (shell_controller.go).
 func modelsSettingsSection(c *ui.Context, state *settingsModelsViewState, actions settingsDialogActions, local *modelsLocalUI) {
 	onboardingBackBar(c, state.BackBar, actions)
-	if !utterLockedUI {
-		ui.Row(c).Justify(ui.End).Children(func() {
-			if ghostButton(c.Key("models-network"), i18n.T("Network…")).Tooltip(i18n.T("How model downloads reach Hugging Face")).Clicked() {
-				actions.openNetwork()
-			}
-		})
-	}
+	ui.Row(c).Justify(ui.End).Children(func() {
+		if ghostButton(c.Key("models-network"), i18n.T("Network…")).Tooltip(i18n.T("How model downloads reach Hugging Face")).Clicked() {
+			actions.openNetwork()
+		}
+	})
 	models := &state.Models
 	sectionTitle(c, i18n.T("On this Mac"))
 	caption(c, i18n.T("Free, and your audio stays on this Mac."))

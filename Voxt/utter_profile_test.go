@@ -11,6 +11,7 @@ import (
 	"github.com/sgl-project/sglang-omni/Voxt/internal/actnow"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/helper"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/helper/proto"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/historyapi"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/i18n"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/models"
@@ -186,5 +187,42 @@ func TestUtterProfileNoSystemDictationFallback(t *testing.T) {
 	code := a.problemCode[problemModels]
 	if code != "both" && code != "asr" {
 		t.Fatalf("problemCode[problemModels] = %q, want \"both\" or \"asr\"", code)
+	}
+}
+
+// TestUtterProfileNetworkAndSetupGuideVisible verifies Utter retains the
+// Network… button on Speech models, keeps the Getting started / setup guide
+// re-entry in General settings and the command palette, and points CLI sockets
+// at the Utter storage directory.
+func TestUtterProfileNetworkAndSetupGuideVisible(t *testing.T) {
+	a, _, tt := newTestApp(t)
+	tt.SetSize(windowWidth, 1600)
+
+	a.navigate(modelsPath)
+	frames(tt)
+	if !has(tt, "Network…") {
+		t.Fatalf("expected Network… button on Speech models in Utter, got: %q", tt.Texts())
+	}
+
+	a.navigate("/settings/general")
+	frames(tt)
+	if !has(tt, "Getting started") || !has(tt, "Open setup guide") {
+		t.Fatalf("expected Getting started / Open setup guide in General settings, got: %q", tt.Texts())
+	}
+
+	var foundSetup bool
+	for _, cmd := range a.commands() {
+		if cmd.id == "setup-guide" {
+			foundSetup = true
+			break
+		}
+	}
+	if !foundSetup {
+		t.Fatal("expected setup-guide command in Utter command palette")
+	}
+
+	wantSuffix := filepath.Join("Utter", historyapi.SocketName)
+	if got := historySocketPath(); len(got) < len(wantSuffix) || got[len(got)-len(wantSuffix):] != wantSuffix {
+		t.Fatalf("historySocketPath() = %q, want suffix %q", got, wantSuffix)
 	}
 }

@@ -76,7 +76,7 @@ func (a *app) syncLangMenu() {
 			a,
 			&a.ov.ui,
 		)
-		menu.win = mygo.NewWindow(floatingWindowOptions("Voxt languages", frame.Width, frame.Height, hudContent(content)))
+		menu.win = mygo.NewWindow(floatingWindowOptions(utterAppName+" languages", frame.Width, frame.Height, hudContent(content)))
 	}
 	if moved {
 		menu.win.SetContentBounds(frame)
