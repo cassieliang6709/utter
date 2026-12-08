@@ -205,14 +205,15 @@ func outside(data string, dirs ...string) func(rel string) bool {
 	return func(rel string) bool { return slices.Contains(rels, rel) }
 }
 
-// startMove copies the data folder to dir/VoxtNew (or dir, when it is
-// called VoxtNew or empty), then restarts to finish (internal/datadir).
+// startMove copies the data folder to dir/<appStorageName> (or dir, when it is
+// called <appStorageName> or empty), then restarts to finish (internal/datadir).
 func (a *app) startMove(dir string) {
 	from := a.dataDir()
 	to := dir
-	if filepath.Base(dir) != "VoxtNew" {
+	storageName := appStorageName()
+	if filepath.Base(dir) != storageName {
 		if ents, err := os.ReadDir(dir); err != nil || len(ents) > 0 {
-			to = filepath.Join(dir, "VoxtNew")
+			to = filepath.Join(dir, storageName)
 		}
 	}
 	if filepath.Clean(to) == filepath.Clean(a.home()) && from != a.home() {
@@ -221,7 +222,8 @@ func (a *app) startMove(dir string) {
 		a.toast(i18n.T("Cannot move there: %v", err))
 		return
 	}
-	need, _ := datadir.TreeSize(context.Background(), from, nil)
+	skipOutside := outside(from, a.models.Hub(), a.fam.Dir().Root)
+	need, _ := datadir.TreeSize(context.Background(), from, skipOutside)
 	if free := diskFree(filepath.Dir(to)); free > 0 && free < need+need/20+(256<<20) {
 		a.toast(i18n.T("Not enough space there: %s needed, %s free.", uitext.HumanBytes(need), uitext.HumanBytes(free)))
 		return
@@ -231,7 +233,7 @@ func (a *app) startMove(dir string) {
 	a.moving, a.moveTo, a.moveErr, a.moveDone, a.moveTotal, a.moveCancel = true, to, "", 0, need, cancel
 	home := a.home()
 	a.async(func() {
-		skip := func(rel string) bool { return datadir.SkipData(rel, true) }
+		skip := func(rel string) bool { return datadir.SkipData(rel, true) || skipOutside(rel) }
 		err := datadir.CopyTree(ctx, from, to, skip, func(done, total int64) {
 			a.post(func() { a.moveDone, a.moveTotal = done, total })
 		})

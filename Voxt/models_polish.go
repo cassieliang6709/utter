@@ -74,6 +74,14 @@ type polishRun struct {
 	done   sync.WaitGroup
 }
 
+// polishModelPath keeps the bundled polish GGUF alongside the main speech models.
+func (a *app) polishModelPath() string {
+	if a.models != nil && a.models.Hub() != "" {
+		return filepath.Join(a.models.Hub(), "polish", polishModelFile)
+	}
+	return filepath.Join(a.dataHome, "polish", polishModelFile)
+}
+
 // startPolish adopts and starts the bundled clean-up model (main thread,
 // once at start).
 func (a *app) startPolish() {
@@ -93,7 +101,7 @@ func (a *app) startPolish() {
 		a.polishLog("warning", "no bundled clean-up engine: "+err.Error())
 		return
 	}
-	model := filepath.Join(a.dataHome, "polish", polishModelFile)
+	model := a.polishModelPath()
 	ctx, cancel := context.WithCancel(context.Background())
 	run := &polishRun{cancel: cancel}
 	a.polish = run

@@ -189,7 +189,7 @@ func (a *app) historyAudit(documents store.Documents) func(historyapi.Read) {
 			a.histAccess.reads = document.Reads
 			if isNew {
 				a.notify(core.SeverityInfo, i18n.T("%s read the history", readerLabel(read)),
-					i18n.T("Programs that read the history are listed in Settings → Privacy."), "voxtnew://settings/privacy")
+					i18n.T("Programs that read the history are listed in Settings → Privacy."), utterURLScheme+"://settings/privacy")
 			}
 		})
 	}

@@ -60,7 +60,7 @@ func (f *Family) ApplyBackup() {
 // its models again, other apps' deletes are unsure about them (spec
 // §7.6, v1.0.9).
 func (f *Family) ClaimsLost() bool {
-	if f.readOnly {
+	if f.standalone || f.readOnly {
 		return false
 	}
 	_, err := os.Stat(f.dir.ClaimsFile(f.bundleID))

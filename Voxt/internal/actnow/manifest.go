@@ -115,7 +115,7 @@ func (f *Family) Manifest(prefs settings.Settings) registry.Manifest {
 // last written (at start always). A bundle-less run (no path) writes
 // none.
 func (f *Family) WriteManifest(m registry.Manifest) error {
-	if f.readOnly || m.Path == "" {
+	if f.standalone || f.readOnly || m.Path == "" {
 		return nil
 	}
 	key, _ := json.Marshal(m)

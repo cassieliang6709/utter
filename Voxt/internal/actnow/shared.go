@@ -7,6 +7,7 @@ package actnow
 // to the family's settings.json.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -82,6 +83,9 @@ func SetOwn(prefs *settings.Settings, key, value string) {
 // while following, else its own (memory only).
 func (f *Family) Effective(prefs settings.Settings, key string) string {
 	own, def := Own(prefs, key)
+	if f.standalone {
+		return cmp.Or(own, def)
+	}
 	return famsettings.Effective(f.Shared(), key, prefs.Family.Follows(key), own, def)
 }
 
@@ -89,7 +93,14 @@ func (f *Family) Effective(prefs settings.Settings, key string) string {
 // family's file while VoxtNew follows it (nothing to do otherwise: the
 // caller keeps VoxtNew's own value).
 func (f *Family) Set(ctx context.Context, prefs settings.Settings, key, value string) error {
-	if !prefs.Family.Follows(key) || f.readOnly {
+	if f.readOnly {
+		return nil
+	}
+	if f.standalone {
+		if key != KeyModelsRoot {
+			return nil
+		}
+	} else if !prefs.Family.Follows(key) {
 		return nil
 	}
 	if value == "" && key == KeyHFEndpoints {
@@ -107,7 +118,7 @@ func (f *Family) Set(ctx context.Context, prefs settings.Settings, key, value st
 // with the protocol (spec §9.4): it sets the follow flags and the keys
 // whose one-time notice is due in prefs.Family. Idempotent.
 func (f *Family) Migrate(ctx context.Context, prefs *settings.Settings) error {
-	if f.readOnly {
+	if f.standalone || f.readOnly {
 		return nil
 	}
 	local := map[string]famsettings.Local{}
@@ -158,6 +169,9 @@ func (f *Family) Follow(prefs *settings.Settings, key string, on bool) {
 // settings (the interface language) sees them; it reports whether
 // anything changed. Memory only.
 func (f *Family) Mirror(prefs *settings.Settings) bool {
+	if f.standalone {
+		return false
+	}
 	shared := f.Shared()
 	changed := false
 	for _, key := range []string{KeyLanguage, KeyProxy, KeyHFEndpoints} {

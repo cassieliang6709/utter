@@ -5,7 +5,7 @@
   "copyright": "Copyright © 2026 the SGLang-Omni Team. Licensed under the Apache License 2.0.",
   "out": "build",
   "urlSchemes": [
-    "voxtnew"
+    "utter"
   ],
   "resources": [
     "LICENSE",

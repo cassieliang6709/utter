@@ -180,11 +180,19 @@ func main() {
 	}
 }
 
-// nameApp names the app Voxt (the update window, the single-instance
-// lock) and keeps its data, logs and cache in the VoxtNew folders that
-// MyGo named after the app before 2.0.0, where testers' libraries are.
+// appStorageName is the folder name under ~/Library/Application Support, Logs,
+// and Caches: "Utter" in standalone Utter builds, "VoxtNew" in upstream Voxt.
+func appStorageName() string {
+	if utterLockedUI {
+		return utterAppName
+	}
+	return "VoxtNew"
+}
+
+// nameApp pins the data, logs and cache directories before setting the display
+// app name (used by the update window and single-instance lock).
 func nameApp() error {
-	mygo.App.SetName("VoxtNew")
+	mygo.App.SetName(appStorageName())
 	for _, p := range []mygo.PathName{mygo.PathUserData, mygo.PathLogs, mygo.PathCache} {
 		dir, err := mygo.App.Path(p)
 		if err != nil {

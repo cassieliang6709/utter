@@ -17,6 +17,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"path/filepath"
 	"reflect"
 	"sync/atomic"
 	"time"
@@ -44,8 +45,16 @@ type familyState struct {
 
 // familyConfig is how VoxtNew joins the family: tests put the family
 // directory and the model library in their data folder.
-var familyConfig = func(a *app) actnow.Config {
-	return actnow.Config{Version: mygo.App.Version(), Logf: log.Printf}
+var familyConfig = defaultFamilyConfig
+
+func defaultFamilyConfig(a *app) actnow.Config {
+	cfg := actnow.Config{Version: mygo.App.Version(), Logf: log.Printf}
+	if utterLockedUI {
+		cfg.Standalone = true
+		cfg.BundleID = selfBundleID
+		cfg.Dir = family.At(filepath.Join(a.home(), "family"))
+	}
+	return cfg
 }
 
 // openFamily opens the family directory and VoxtNew's place in it (a
@@ -64,6 +73,9 @@ func (a *app) openFamily() {
 // names the folder. It runs before the window opens, so it only links
 // from libraries on the same disk. A folder the user chose stays.
 func gatherModels(ctx context.Context, fam *actnow.Family, m *models.Manager, prefs settings.Settings) error {
+	if fam.Standalone() {
+		return nil
+	}
 	if root, _ := fam.Shared().Get(actnow.KeyModelsRoot); root != "" || fam.ReadOnly() || !prefs.Family.Follows(actnow.KeyModelsRoot) {
 		return nil
 	}
@@ -83,6 +95,12 @@ func (a *app) startFamily() {
 	prefs := a.prefs
 	a.async(func() {
 		ctx := context.Background()
+		if fam.Standalone() {
+			fam.ApplyBackup()
+			m.SetNetwork(a.networkFor(prefs))
+			m.Refresh()
+			return
+		}
 		if !fam.ReadOnly() {
 			// The library moved (spec v1.0.9): bring the models over from
 			// the Hugging Face caches first, once.
@@ -154,6 +172,10 @@ func (a *app) familyActivated() {
 	fam, m := a.fam, a.models
 	a.async(func() {
 		defer a.famReading.Store(false)
+		if fam.Standalone() {
+			m.Refresh()
+			return
+		}
 		if fam.ClaimsLost() {
 			// The claims went with the family folder (a cleaner): claim
 			// the models again (spec §7.6, v1.0.9).

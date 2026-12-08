@@ -3,7 +3,9 @@
 package main
 
 const (
-	utterLockedUI = false
-	utterAppName  = "Voxt"
-	utterRepoURL  = "https://github.com/sgl-project/sglang-omni"
+	utterLockedUI      = false
+	utterAppName       = "Voxt"
+	utterRepoURL       = "https://github.com/sgl-project/sglang-omni"
+	utterURLScheme     = "voxtnew"
+	utterModelsDirName = "Voxt Models"
 )

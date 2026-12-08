@@ -55,19 +55,25 @@ type Config struct {
 	Hub string
 	// System finds installed and running apps (nil: registry.DefaultSystem).
 	System registry.System
+	// Standalone detaches from the ActNow family: it uses Dir as an isolated
+	// private directory, keeps models under filepath.Dir(Dir.Root)/models
+	// unless its own models.root is set, skips tombstones/discovery/watchers,
+	// and never falls back to DevBundleID.
+	Standalone bool
 	// Logf logs (nil: log.Printf).
 	Logf func(format string, args ...any)
 }
 
 // Family is VoxtNew in the family directory.
 type Family struct {
-	dir      family.Dir
-	bundleID string
-	version  string
-	sys      registry.System
-	logf     func(format string, args ...any)
-	readOnly bool
-	hub      string // Config.Hub
+	dir        family.Dir
+	bundleID   string
+	version    string
+	sys        registry.System
+	logf       func(format string, args ...any)
+	readOnly   bool
+	standalone bool
+	hub        string // Config.Hub
 	store    *fammodels.Store
 	runtime  *Runtime
 
@@ -87,7 +93,7 @@ type Family struct {
 // for all apps. It never fails: a family directory that cannot be set up
 // is logged, and VoxtNew goes on with what it can read.
 func Open(cfg Config, prefs settings.Settings) *Family {
-	f := &Family{dir: cfg.Dir, bundleID: cfg.BundleID, version: cfg.Version, sys: cfg.System, logf: cfg.Logf, hub: cfg.Hub}
+	f := &Family{dir: cfg.Dir, bundleID: cfg.BundleID, version: cfg.Version, sys: cfg.System, logf: cfg.Logf, standalone: cfg.Standalone, hub: cfg.Hub}
 	if f.dir.Root == "" {
 		f.dir = family.Default()
 	}
@@ -98,7 +104,11 @@ func Open(cfg Config, prefs settings.Settings) *Family {
 		f.logf = log.Printf
 	}
 	if f.bundleID == "" {
-		f.bundleID = runningBundleID()
+		if f.standalone {
+			f.bundleID = standaloneBundleID()
+		} else {
+			f.bundleID = runningBundleID()
+		}
 	}
 	info, err := f.dir.Ensure(f.bundleID)
 	switch {
@@ -114,13 +124,24 @@ func Open(cfg Config, prefs settings.Settings) *Family {
 	}
 	f.ReadShared()
 	f.store = &fammodels.Store{Family: f.dir, Hub: f.hubFor(prefs), BundleID: f.bundleID, AppID: AppID, Apps: f.states}
-	if hit, err := f.store.ApplyTombstones(); err != nil {
-		f.logf("family: tombstones: %v", err)
-	} else if len(hit) > 0 {
-		f.logf("family: %d models were deleted for all apps elsewhere", len(hit))
+	if !f.standalone {
+		if hit, err := f.store.ApplyTombstones(); err != nil {
+			f.logf("family: tombstones: %v", err)
+		} else if len(hit) > 0 {
+			f.logf("family: %d models were deleted for all apps elsewhere", len(hit))
+		}
 	}
 	f.runtime = newRuntime(f)
 	return f
+}
+
+func standaloneBundleID() string {
+	if p := registry.BundlePath(); p != "" {
+		if id, err := registry.BundleIDAt(p); err == nil && id != "" {
+			return id
+		}
+	}
+	return "dev.cassie.utter"
 }
 
 // runningBundleID is the bundle's identifier, DevBundleID outside one or
@@ -143,11 +164,20 @@ func (f *Family) hubFor(prefs settings.Settings) string {
 	if f.hub != "" {
 		return f.hub
 	}
+	if f.standalone {
+		if root, _ := f.Shared().Get(famsettings.KeyModelsRoot); root != "" {
+			return filepath.Clean(root)
+		}
+		return filepath.Join(filepath.Dir(f.dir.Root), "models")
+	}
 	if root, _ := f.Shared().Get(famsettings.KeyModelsRoot); root != "" && prefs.Family.Follows(famsettings.KeyModelsRoot) {
 		return filepath.Clean(root)
 	}
 	return models.HubIn(f.dir)
 }
+
+// Standalone reports whether this app runs detached from the ActNow family.
+func (f *Family) Standalone() bool { return f.standalone }
 
 // Dir is the family directory.
 func (f *Family) Dir() family.Dir { return f.dir }
@@ -173,6 +203,9 @@ func (f *Family) Runtime() *Runtime { return f.runtime }
 // running processes): at start, when one writes its manifest, and when
 // VoxtNew comes to the front (spec §6.3).
 func (f *Family) Discover() []registry.Found {
+	if f.standalone {
+		return nil
+	}
 	found, errs := registry.Discover(f.dir, f.sys)
 	for _, err := range errs {
 		f.logf("family: discover: %v", err)
@@ -214,6 +247,9 @@ func AppName(bundleID string) string {
 // goroutine of its own, until Close. Notifications are hints: VoxtNew
 // also reads again when it comes to the front.
 func (f *Family) Watch(fn func(topic string), topics ...string) {
+	if f.standalone {
+		return
+	}
 	w, err := f.dir.Watch(topics...)
 	if err != nil {
 		f.logf("family: watch: %v", err)

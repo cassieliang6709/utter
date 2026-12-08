@@ -313,7 +313,7 @@ func (a *app) buildMenu() {
 // through it too.
 func (a *app) openURL(raw string) {
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "" && !strings.EqualFold(u.Scheme, "voxtnew")) {
+	if err != nil || (u.Scheme != "" && !strings.EqualFold(u.Scheme, "voxtnew") && !strings.EqualFold(u.Scheme, "utter")) {
 		a.toast(i18n.T("Unknown link: %s", raw))
 		return
 	}

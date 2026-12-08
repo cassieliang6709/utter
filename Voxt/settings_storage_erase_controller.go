@@ -29,7 +29,7 @@ import (
 
 // modelsDirName is the library's folder made in a folder the user chose
 // that holds other files.
-const modelsDirName = "Voxt Models"
+const modelsDirName = utterModelsDirName
 
 // modelsTarget is the library's folder for dir, the folder the user
 // chose: dir itself when it is empty or already a library (it holds

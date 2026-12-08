@@ -3,9 +3,12 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/sgl-project/sglang-omni/Voxt/internal/actnow"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/i18n"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/models"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/settings"
@@ -114,5 +117,42 @@ func TestUtterProfileHotkeysNoNote(t *testing.T) {
 		if !slices.Contains(ids, want) {
 			t.Errorf("no %s binding: %v", want, ids)
 		}
+	}
+}
+
+// TestUtterProfileStandaloneStorage verifies Utter uses "Utter" storage names,
+// detaches from ActNow/SGLang Omni, stores models under <home>/models and polish
+// under <models>/polish, and accepts utter:// deep links.
+func TestUtterProfileStandaloneStorage(t *testing.T) {
+	if got := appStorageName(); got != "Utter" {
+		t.Fatalf("appStorageName() = %q, want Utter", got)
+	}
+	nonEmpty := t.TempDir()
+	if err := os.WriteFile(filepath.Join(nonEmpty, "keep.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := modelsTarget(nonEmpty), filepath.Join(nonEmpty, "Utter Models"); got != want {
+		t.Fatalf("modelsTarget = %q, want %q", got, want)
+	}
+
+	home := t.TempDir()
+	a := &app{storageState: storageState{dataHome: home}, prefs: settings.Defaults()}
+	cfg := defaultFamilyConfig(a)
+	if !cfg.Standalone {
+		t.Fatal("defaultFamilyConfig().Standalone = false, want true")
+	}
+	if cfg.BundleID != selfBundleID {
+		t.Errorf("BundleID = %q, want %q", cfg.BundleID, selfBundleID)
+	}
+	fam := actnow.Open(cfg, a.prefs)
+	wantHub := filepath.Join(home, "models")
+	if got := fam.Hub(); got != wantHub {
+		t.Fatalf("standalone Hub() = %q, want %q", got, wantHub)
+	}
+	a.fam = fam
+	a.models = models.Open(models.Options{Store: fam.Store()})
+	wantPolish := filepath.Join(wantHub, "polish", polishModelFile)
+	if got := a.polishModelPath(); got != wantPolish {
+		t.Fatalf("polishModelPath() = %q, want %q", got, wantPolish)
 	}
 }

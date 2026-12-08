@@ -219,3 +219,63 @@ func TestReadOnly(t *testing.T) {
 		t.Errorf("migrated: %v %+v", err, prefs.Family)
 	}
 }
+
+// TestStandaloneDetachesFromFamily: standalone mode uses its own models folder
+// under the app's data root, keeps its own bundle id (never DevBundleID), skips
+// discovery/manifests/shared language writes, and still persists its own models.root.
+func TestStandaloneDetachesFromFamily(t *testing.T) {
+	appRoot := t.TempDir()
+	privFamily := family.At(filepath.Join(appRoot, "family"))
+	prefs := settings.Defaults()
+	prefs.Network.HFEndpoints = famsettings.EndpointsMirror
+
+	f := Open(Config{
+		Standalone: true,
+		BundleID:   "dev.cassie.utter",
+		Version:    "2.1.4",
+		Dir:        privFamily,
+		Logf:       t.Logf,
+	}, prefs)
+
+	wantHub := filepath.Join(appRoot, "models")
+	if got := f.Hub(); got != wantHub {
+		t.Fatalf("Hub() = %q, want %q", got, wantHub)
+	}
+	if got := f.BundleID(); got != "dev.cassie.utter" {
+		t.Fatalf("BundleID() = %q, want dev.cassie.utter", got)
+	}
+	if !f.Standalone() {
+		t.Fatal("Standalone() = false, want true")
+	}
+	if found := f.Discover(); len(found) != 0 {
+		t.Errorf("Discover() = %v, want empty", found)
+	}
+	if got := f.Effective(prefs, KeyHFEndpoints); got != famsettings.EndpointsMirror {
+		t.Errorf("Effective(hfEndpoints) = %q, want %q", got, famsettings.EndpointsMirror)
+	}
+
+	m := f.Manifest(prefs)
+	m.Path = "/Applications/Utter.app"
+	if err := f.WriteManifest(m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(privFamily.AppFile("dev.cassie.utter")); !os.IsNotExist(err) {
+		t.Errorf("standalone mode wrote an ActNow manifest")
+	}
+
+	// Custom model folder saved into Utter's private family dir is honoured on next open.
+	moved := t.TempDir()
+	if err := f.Set(context.Background(), prefs, KeyModelsRoot, moved); err != nil {
+		t.Fatal(err)
+	}
+	f2 := Open(Config{
+		Standalone: true,
+		BundleID:   "dev.cassie.utter",
+		Version:    "2.1.4",
+		Dir:        privFamily,
+		Logf:       t.Logf,
+	}, prefs)
+	if got := f2.Hub(); got != moved {
+		t.Errorf("reopened Hub() = %q, want %q", got, moved)
+	}
+}
