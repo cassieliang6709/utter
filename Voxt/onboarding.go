@@ -311,7 +311,7 @@ func (a *app) obDownloadLeft() string {
 		}
 		if st := a.modelStatus[id]; !st.Installed {
 			m, _ := a.models.Lookup(id)
-			left += m.Size() - st.Done
+			left += max(int64(0), m.Size()-st.Done)
 		}
 	}
 	return uitext.HumanBytes(left)

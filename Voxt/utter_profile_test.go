@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/actnow"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/asr"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/core"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/datadir"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/helper"
@@ -382,5 +383,103 @@ func TestUtterProfileNoThirdPartyBranding(t *testing.T) {
 		Background: 0, Phase: sharePhaseSaid, Text: "Utter types cleanly on this Mac.",
 	}, nil); img.Bounds().Empty() {
 		t.Fatal("renderShareCard rendered empty image")
+	}
+}
+
+func TestUtterProfileHidesMeetingsAndAppEnhancement(t *testing.T) {
+	a, _, tt := newTestApp(t)
+	tt.SetSize(windowWidth, 1200)
+	t.Cleanup(a.stopPolish)
+
+	for _, item := range a.trayItems() {
+		if item.Label == "Start meeting" || item.Label == "End meeting" {
+			t.Fatalf("unexpected meeting menu item %q in Utter tray", item.Label)
+		}
+	}
+
+	a.updateSettings(func(s *settings.Settings) { s.AppEnhancement.Enabled = true })
+	if _, enabled := a.sceneConfig().Rules(); enabled {
+		t.Fatal("sceneConfig().Rules() reported enabled=true in Utter build")
+	}
+
+	more := buildOnboardingMore(i18n.NewTranslator("en"), onboardingViewStateInput{
+		Settings: a.prefs,
+	})
+	if !more.HideAppEnhancement {
+		t.Fatal("buildOnboardingMore().HideAppEnhancement = false, want true in Utter")
+	}
+	a.openOnboarding()
+	a.obGo(obMore)
+	frames(tt)
+	if has(tt, "Open App enhancement") {
+		t.Fatalf("unexpected App enhancement button in Utter onboarding: %q", tt.Texts())
+	}
+}
+
+type fakeUnbundledASRServices struct {
+	models []local.Model
+	opened string
+}
+
+func (f *fakeUnbundledASRServices) Installed(kind local.Kind) []local.Model {
+	if kind != local.ASR {
+		return nil
+	}
+	return f.models
+}
+
+func (f *fakeUnbundledASRServices) ASR(_ context.Context, id string) (asr.Provider, local.Model, error) {
+	f.opened = id
+	return nil, local.Model{Kind: local.ASR, ID: id}, nil
+}
+
+func (f *fakeUnbundledASRServices) LLM(_ context.Context, id string) (local.Chat, local.Model, error) {
+	return nil, local.Model{}, local.NotInstalledError(local.LLM, id)
+}
+
+func TestUtterProfileFiltersUnbundledASR(t *testing.T) {
+	base := &fakeUnbundledASRServices{
+		models: []local.Model{
+			{Kind: local.ASR, ID: "asr.whisper-turbo", Name: "Whisper Turbo"},
+			{Kind: local.ASR, ID: models.ASRFast, Name: "Qwen3-ASR 0.6B"},
+		},
+	}
+	filtered := utterFilteredServices{base: base}
+
+	got := filtered.Installed(local.ASR)
+	if len(got) != 1 || got[0].ID != models.ASRFast {
+		t.Fatalf("Installed(ASR) = %+v, want only %s", got, models.ASRFast)
+	}
+	if _, _, err := filtered.ASR(context.Background(), "asr.whisper-turbo"); err == nil {
+		t.Fatal("expected unbundled asr.whisper-turbo open to fail")
+	}
+	if _, m, err := filtered.ASR(context.Background(), ""); err != nil || m.ID != models.ASRFast {
+		t.Fatalf("ASR(\"\") = (%+v, %v), want %s", m, err, models.ASRFast)
+	}
+
+	a, _, _ := newTestApp(t)
+	if _, err := a.openOmniASR(context.Background(), "asr.whisper-turbo", t.TempDir()); err == nil {
+		t.Fatal("openOmniASR allowed unbundled asr.whisper-turbo in Utter build")
+	}
+}
+
+func TestUtterProfilePartialASRNoticeAndAutoResume(t *testing.T) {
+	a, _, _ := newTestApp(t)
+	a.modelStatus[models.ASRFast] = models.Status{Done: 203 << 20}
+	a.checkModels()
+	if got := a.problemCode[problemModels]; got != "asr/partial" {
+		t.Fatalf("problemCode[problemModels] = %q, want asr/partial", got)
+	}
+
+	a.modelStatus[models.ASRFast] = models.Status{Downloading: true, Done: 203 << 20, Total: 500 << 20}
+	a.checkModels()
+	if got := a.problemCode[problemModels]; got != "asr/downloading" {
+		t.Fatalf("problemCode[problemModels] = %q, want asr/downloading", got)
+	}
+
+	// Verify onboarding download-left never displays negative size on oversized .incomplete.
+	a.modelStatus[models.ASRFast] = models.Status{Done: 10 << 30}
+	if got := a.obDownloadLeft(); strings.HasPrefix(got, "-") {
+		t.Fatalf("obDownloadLeft() = %q, want non-negative", got)
 	}
 }

@@ -65,7 +65,9 @@ func onboardingPresetTitle(translator *i18n.Translator, preset string) string {
 }
 
 func buildOnboardingMore(translator *i18n.Translator, input onboardingViewStateInput) onboardingMoreViewState {
-	state := onboardingMoreViewState{}
+	state := onboardingMoreViewState{
+		HideAppEnhancement: utterFeatureHidden(input.Settings.Features, settings.HideAppEnhancement),
+	}
 	current := settings.PresetOf(input.Settings.Features)
 	for _, preset := range settings.Presets {
 		state.PresetOptions = append(state.PresetOptions, onboardingOptionViewState{ID: preset, Label: onboardingPresetTitle(translator, preset)})

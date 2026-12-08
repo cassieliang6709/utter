@@ -171,7 +171,7 @@ func (a *app) sceneConfig() *session.SceneConfig {
 	return &session.SceneConfig{
 		Rules: func() (appctx.Rules, bool) {
 			s := st.Get()
-			return book.get(), s.AppEnhancement.Enabled && !s.Features.IsHidden(settings.HideAppEnhancement)
+			return book.get(), s.AppEnhancement.Enabled && !utterFeatureHidden(s.Features, settings.HideAppEnhancement)
 		},
 		IsBrowser: func(id string) bool {
 			return appctx.IsBrowser(id, st.Get().AppEnhancement.Browsers)
@@ -215,7 +215,7 @@ func (a *app) syncTrees() {
 		return
 	}
 	var ids []string
-	if a.prefs.AppEnhancement.Enabled && !a.prefs.Features.IsHidden(settings.HideAppEnhancement) {
+	if a.prefs.AppEnhancement.Enabled && !utterFeatureHidden(a.prefs.Features, settings.HideAppEnhancement) {
 		ids = appctx.TreeOnDemand(a.prefs.AppEnhancement.Browsers)
 	}
 	key := "[" + strings.Join(ids, ",") + "]"

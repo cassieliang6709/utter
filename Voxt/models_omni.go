@@ -90,6 +90,9 @@ func (a *app) omniLog(level, msg string) {
 // loading both: the first session's model loads while the user speaks.
 // Later calls only touch the servers (their idle time starts again).
 func (a *app) openOmniASR(_ context.Context, id, dir string) (asr.Provider, error) {
+	if utterLockedUI && !utterSpeechModelAllowed(id) {
+		return nil, &asr.Error{Kind: asr.KindConfig, Provider: omni.Provider, Detail: "speech model is not bundled in Utter: " + id, Err: fmt.Errorf("%w: %s", local.ErrNotInstalled, id)}
+	}
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		a.invalidateOmniCache()
 		if m := a.models; m != nil {

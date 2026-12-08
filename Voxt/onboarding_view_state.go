@@ -174,11 +174,12 @@ type onboardingShortcutRowViewState struct {
 }
 
 type onboardingMoreViewState struct {
-	PresetOptions  []onboardingOptionViewState      `json:"preset_options"`
-	PresetSelected string                           `json:"preset_selected"`
-	PresetAbout    string                           `json:"preset_about"`
-	PresetWarnings []string                         `json:"preset_warnings"`
-	Shortcuts      []onboardingShortcutRowViewState `json:"shortcuts"`
+	HideAppEnhancement bool                             `json:"hide_app_enhancement,omitempty"`
+	PresetOptions      []onboardingOptionViewState      `json:"preset_options"`
+	PresetSelected     string                           `json:"preset_selected"`
+	PresetAbout        string                           `json:"preset_about"`
+	PresetWarnings     []string                         `json:"preset_warnings"`
+	Shortcuts          []onboardingShortcutRowViewState `json:"shortcuts"`
 }
 
 type onboardingFooterViewState struct {

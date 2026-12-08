@@ -251,7 +251,7 @@ func (a *app) buildMenu() {
 	}
 	// Check for Updates… goes after About (updates.go).
 	appItems := append([]*mygo.MenuItem{{Role: mygo.RoleAbout, Label: i18n.T("About Voxt")}}, a.updateMenuItems(act)...)
-	if !a.prefs.Features.IsHidden(settings.HideMeetings) || a.meetingActive() {
+	if !utterFeatureHidden(a.prefs.Features, settings.HideMeetings) || a.meetingActive() {
 		appItems = append(appItems, &mygo.MenuItem{Label: i18n.T("Start meeting"), Click: act(func() {
 			if !a.meetingActive() {
 				a.startMeeting()

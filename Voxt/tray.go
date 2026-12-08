@@ -224,7 +224,7 @@ func (a *app) trayItems() []*mygo.MenuItem {
 		items = append(items, mygo.Separator())
 		items = append(items, reopen...)
 	}
-	if !f.IsHidden(settings.HideMeetings) || a.meetingActive() {
+	if !utterFeatureHidden(f, settings.HideMeetings) || a.meetingActive() {
 		mt := i18n.T("Start meeting")
 		if a.meetingActive() {
 			mt = i18n.T("End meeting")

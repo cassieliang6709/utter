@@ -80,7 +80,7 @@ func buildOnboardingModels(translator *i18n.Translator, input onboardingViewStat
 		_, speechOnDisk := onboardingModelFound(modelInput, modelInput.SpeechID)
 		_, draftOnDisk := onboardingModelFound(modelInput, m.Draft)
 		if st := modelInput.Status[m.Draft]; dk && (modelInput.Status[modelInput.SpeechID].Installed || speechOnDisk) && !draftOnDisk && !st.Installed && !st.Downloading {
-			draftLeft = uitext.HumanBytes(draft.Size() - st.Done)
+			draftLeft = uitext.HumanBytes(max(int64(0), draft.Size()-st.Done))
 		}
 	}
 	state := onboardingModelsViewState{
@@ -102,7 +102,7 @@ func buildOnboardingModels(translator *i18n.Translator, input onboardingViewStat
 	} else {
 		state.Speech.Downloading = speechStatus.Downloading
 		model, _ := models.Lookup(modelInput.SpeechID)
-		state.DownloadLeft = uitext.HumanBytes(model.Size() - speechStatus.Done)
+		state.DownloadLeft = uitext.HumanBytes(max(int64(0), model.Size()-speechStatus.Done))
 		if modelInput.PackLeft != "" {
 			state.DownloadLeft = modelInput.PackLeft
 		}

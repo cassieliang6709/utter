@@ -100,5 +100,11 @@
   "Theme: transparent": "主题：透明",
   "Restart Voxt to update": "重启 Voxt 以更新",
   "Restart Voxt to update (%s)": "重启 Voxt 以更新 (%s)",
-  "Update available (%s)…": "有新版本可用 (%s)…"
+  "Update available (%s)…": "有新版本可用 (%s)…",
+  "Downloading the speech model": "正在下载语音识别模型",
+  "Resuming the speech model download. Transcribe will work as soon as it finishes.": "正在继续下载语音识别模型，完成后即可开始转录。",
+  "%d%% downloaded. Transcribe will work as soon as it finishes.": "已下载 %d%%，完成后即可开始转录。",
+  "Speech model download paused": "语音识别模型下载已暂停",
+  "Resume the speech model download to start transcribing.": "继续下载语音识别模型后即可开始转录。",
+  "Install a speech model to start transcribing.": "安装语音识别模型后即可开始转录。"
 }

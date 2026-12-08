@@ -13,6 +13,7 @@ import (
 	"github.com/sgl-project/sglang-omni/Voxt/internal/helper"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/i18n"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/models"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/uitext"
 )
 
@@ -149,12 +150,36 @@ func (a *app) checkModels() {
 	code := ""
 	link := modelsPath
 	switch {
+	case !asrOK && utterLockedUI && a.modelStatus[models.ASRFast].Downloading:
+		st := a.modelStatus[models.ASRFast]
+		code = "asr/downloading"
+		body := i18n.T("Resuming the speech model download. Transcribe will work as soon as it finishes.")
+		if st.Total > 0 {
+			body = i18n.T("%d%% downloaded. Transcribe will work as soon as it finishes.", downloadPercent(st))
+		}
+		a.setProblem(problemModels, code, &core.Notification{
+			Severity: core.SeverityInfo,
+			Title:    i18n.T("Downloading the speech model"),
+			Body:     body,
+			Link:     link,
+		})
+		return
+	case !asrOK && utterLockedUI && a.modelStatus[models.ASRFast].Done > 0:
+		code = "asr/partial"
+		n = &core.Notification{
+			Title: i18n.T("Speech model download paused"),
+			Body:  i18n.T("Resume the speech model download to start transcribing."),
+		}
 	case !asrOK && !llmOK:
 		code = "both"
 		n = &core.Notification{Title: i18n.T("No models"), Body: i18n.T("To start, install a speech model, then set up a language model.")}
 	case !asrOK:
 		code = "asr"
-		n = &core.Notification{Title: i18n.T("No speech model"), Body: i18n.T("Transcribe, Translate and Rewrite need one to hear you.")}
+		body := i18n.T("Transcribe, Translate and Rewrite need one to hear you.")
+		if utterLockedUI {
+			body = i18n.T("Install a speech model to start transcribing.")
+		}
+		n = &core.Notification{Title: i18n.T("No speech model"), Body: body}
 		if p, missing, ok := a.pendingSetup(local.ASR); ok { // remote_link.go: a speech service set up but for its key
 			code, link = "asr/"+p.ID+"/"+missing, linkCompleteSetup+string(local.ASR)+"/"+p.ID
 			n.Body = setupNeedsText(local.ASR, p, missing)

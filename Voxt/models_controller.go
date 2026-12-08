@@ -55,6 +55,9 @@ type modelsState struct {
 	llmWaitLocalUI
 	modelView    modelsViewState
 	modelViewKey string
+	// asrAutoResumed ensures Utter only auto-resumes an incomplete asr.fast
+	// download once per launch, so a manual Cancel is respected.
+	asrAutoResumed bool
 }
 
 // openModels reads the models on disk and sets up the local models,
@@ -68,7 +71,7 @@ func (a *app) openModels() {
 		a.localLib, _ = base.(*local.Library)
 		a.dictation = dictation.NewServices(base, uitext.ModelName)
 		if utterLockedUI {
-			a.local = a.withRemote(base) // remote_link.go: no System dictation fallback in Utter
+			a.local = a.withRemote(utterFilteredServices{base: base}) // remote_link.go: no System dictation or stripped ASR servers in Utter
 		} else {
 			a.local = a.withRemote(a.dictation) // remote_link.go
 		}
@@ -125,6 +128,25 @@ func (a *app) downloadModel(id string) {
 func (a *app) cancelModel(id string) {
 	m := a.models
 	a.async(func() { m.Cancel(id) })
+}
+
+// resumePartialUtterASR resumes an interrupted local asr.fast download once
+// after startup refresh so a stale .incomplete blob does not sit idle forever.
+func (a *app) resumePartialUtterASR() {
+	if !utterLockedUI || a.asrAutoResumed || a.models == nil {
+		return
+	}
+	a.asrAutoResumed = true
+	a.readModelStatus()
+	if len(a.installed(local.ASR)) > 0 {
+		return
+	}
+	st := a.modelStatus[models.ASRFast]
+	if st.Installed || st.Downloading || st.Done <= 0 || st.Elsewhere != "" {
+		return
+	}
+	a.omniLog("info", "resuming interrupted speech model download ("+uitext.HumanBytes(st.Done)+" on disk)")
+	a.downloadModel(models.ASRFast)
 }
 
 // installed is kind's installed models, the recommended one first

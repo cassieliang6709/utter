@@ -99,6 +99,7 @@ func (a *app) startFamily() {
 			fam.ApplyBackup()
 			m.SetNetwork(a.networkFor(prefs))
 			m.Refresh()
+			a.post(a.resumePartialUtterASR)
 			return
 		}
 		if !fam.ReadOnly() {
