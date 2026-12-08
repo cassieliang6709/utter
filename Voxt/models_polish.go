@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/sgl-project/sglang-omni/Voxt/internal/core"
@@ -102,7 +104,26 @@ var polishEndpoint = "http://127.0.0.1:" + strconv.Itoa(polishPort) + "/v1"
 var (
 	polishRetryDelay         = 3 * time.Second
 	polishEngineRestartDelay = 2 * time.Second
+	polishDiskReserve        = int64(256 << 20)
+	polishDiskFree           = diskFreeBytes
 )
+
+func diskFreeBytes(dir string) (int64, error) {
+	p := dir
+	for {
+		var st syscall.Statfs_t
+		if err := syscall.Statfs(p, &st); err == nil {
+			return int64(st.Bavail) * int64(st.Bsize), nil
+		} else if !os.IsNotExist(err) {
+			return 0, err
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return 0, os.ErrNotExist
+		}
+		p = parent
+	}
+}
 
 // adoptPolish gives settings with no language model set up the bundled
 // clean-up model as the custom service; false when there was one.
@@ -227,7 +248,7 @@ func (a *app) ensurePolishModelWith(ctx context.Context, client *http.Client, ho
 	for attempt, idle := 0, 0; idle < 6; attempt++ {
 		host := hosts[attempt%len(hosts)]
 		before := partSize(path)
-		if err = downloadVerified(ctx, client, host+relPath, path, wantSHA, polishStall, progress); err == nil || ctx.Err() != nil {
+		if err = downloadVerified(ctx, client, host+relPath, path, wantSHA, polishStall, progress); err == nil || ctx.Err() != nil || errors.Is(err, syscall.ENOSPC) {
 			return err
 		}
 		if partSize(path) > before {
@@ -312,6 +333,10 @@ func downloadVerified(ctx context.Context, client *http.Client, url, path, sum s
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusPartialContent && have > 0:
+	case resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && have > 0:
+		_ = f.Truncate(0)
+		_, _ = f.Seek(0, io.SeekStart)
+		return fmt.Errorf("%s: %s (resetting partial download)", url, resp.Status)
 	case resp.StatusCode == http.StatusOK:
 		if err := f.Truncate(0); err != nil {
 			return err
@@ -374,13 +399,36 @@ func (p *progressReader) Read(b []byte) (int, error) {
 // it exits; it gives up after three exits within a minute of starting
 // and reports true when it gave up.
 func runPolishEngine(ctx context.Context, bin, model, prompt string, log func(level, msg string)) bool {
+	return runPolishEngineOnPort(ctx, bin, model, prompt, polishPort, nil, nil, log)
+}
+
+func runPolishEngineOnPort(ctx context.Context, bin, model, prompt string, preferredPort int, onPort, onReady func(int), log func(level, msg string)) bool {
 	quick := 0
 	for ctx.Err() == nil && quick < 3 {
 		start := time.Now()
+		port := pickPolishPort(preferredPort)
+		if port != preferredPort && log != nil {
+			log("info", fmt.Sprintf("clean-up engine port %d is busy; using fallback port %d", preferredPort, port))
+		}
+		if onPort != nil {
+			onPort(port)
+		}
 		cmd := exec.CommandContext(ctx, bin, "--model", model, "--system-prompt", prompt,
-			"--draft-max", "6", "--serve", "--port", strconv.Itoa(polishPort))
+			"--draft-max", "6", "--serve", "--port", strconv.Itoa(port))
 		cmd.Stdout, cmd.Stderr = polishLogWriter{log}, polishLogWriter{log}
-		err := cmd.Run()
+		err := cmd.Start()
+		if err == nil {
+			procDone := make(chan struct{})
+			if onReady != nil {
+				go func(p int) {
+					if waitPolishHealth(ctx, p, procDone) {
+						onReady(p)
+					}
+				}(port)
+			}
+			err = cmd.Wait()
+			close(procDone)
+		}
 		if ctx.Err() != nil {
 			return false
 		}

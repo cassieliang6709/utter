@@ -114,7 +114,8 @@ type Input struct {
 	// Glossary are the dictionary's enabled terms (Build keeps the ones
 	// that fit: all of a small dictionary, of a large one those found in
 	// Text).
-	Glossary []Term
+	Glossary       []Term
+	GlossaryInUser bool // put glossary in user message even when <= GlossaryAllUpTo (pinned-system local models)
 	// MainLanguage and OtherLanguages are lang codes ("zh", "en"):
 	// settings.General's, with "" resolved by the caller. TargetLanguage
 	// is a translation's (M4).
@@ -364,7 +365,7 @@ func Build(in Input) (Output, error) {
 	}
 	out := Output{Language: set}
 	g := Glossary(in.Glossary, in.Instruction+"\n"+in.Text+"\n"+in.Typed, set)
-	if len(distinctTerms(in.Glossary)) <= GlossaryAllUpTo {
+	if !in.GlossaryInUser && len(distinctTerms(in.Glossary)) <= GlossaryAllUpTo {
 		if g != "" {
 			add("glossary", render("glossary", map[string]string{"GLOSSARY": g}))
 		}

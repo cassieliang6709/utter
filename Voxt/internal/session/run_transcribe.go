@@ -95,6 +95,20 @@ func (r *run) prepareWarmup() (llm.Prefiller, context.Context, llm.Request, bool
 	return prefiller, ctx, request, true
 }
 
+// glossaryInUserLLM is implemented by local language models with a fixed
+// server-side system prompt that only read <glossary> from the user message.
+type glossaryInUserLLM interface {
+	GlossaryInUser() bool
+}
+
+func (r *run) glossaryInUser() bool {
+	r.m.mu.Lock()
+	client := r.svc.LLM
+	r.m.mu.Unlock()
+	g, ok := client.(glossaryInUserLLM)
+	return ok && g.GlossaryInUser()
+}
+
 // transcribeInput is Transcribe's request to compose for raw, its
 // snippets' triggers marked for the model to keep (expandSnippets).
 func (r *run) transcribeInput(raw string) compose.Input {
@@ -103,7 +117,7 @@ func (r *run) transcribeInput(raw string) compose.Input {
 	return compose.Input{
 		Task: compose.Transcribe, Cleanup: feature.Cleanup, Structure: feature.Structure, TaskPrompt: feature.Prompt,
 		MainLanguage: MainLanguage(r.settings, r.m.cfg.Locale()), OtherLanguages: r.settings.General.OtherLanguages, Text: text, Snippets: len(marked) > 0,
-		Glossary: r.glossary(), Dictionary: PromptDictionary(r.settings), Scene: r.composeScene(),
+		Glossary: r.glossary(), GlossaryInUser: r.glossaryInUser(), Dictionary: PromptDictionary(r.settings), Scene: r.composeScene(),
 	}
 }
 

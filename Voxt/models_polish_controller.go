@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/sgl-project/sglang-omni/Voxt/internal/core"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/i18n"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/settings"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/uitext"
 )
 
 // polishTierStatus is a value snapshot of one polish tier for the UI.
@@ -37,20 +39,28 @@ type polishDownload struct {
 }
 
 type polishEngineRun struct {
-	tierID string
-	cancel context.CancelFunc
-	done   chan struct{}
+	tierID    string
+	cancel    context.CancelFunc
+	ready     chan struct{}
+	readyOnce sync.Once
+	done      chan struct{}
+}
+
+func (e *polishEngineRun) markReady() {
+	e.readyOnce.Do(func() { close(e.ready) })
 }
 
 type polishState struct {
 	switchMu sync.Mutex // serializes engine stop/start and file deletion
 
-	mu        sync.Mutex
-	status    map[string]polishTierStatus
-	downloads map[string]*polishDownload
-	engine    *polishEngineRun
-	engineSeq uint64
-	started   bool
+	mu         sync.Mutex
+	status     map[string]polishTierStatus
+	downloads  map[string]*polishDownload
+	engine     *polishEngineRun
+	switching  chan struct{}
+	activePort int
+	engineSeq  uint64
+	started    bool
 
 	// Test seams (nil in production).
 	httpClientFn func() (*http.Client, []string)
@@ -80,11 +90,17 @@ func (a *app) polishEngineBin() (bin, prompt string, ok bool) {
 	return bin, prompt, true
 }
 
-func (a *app) polishRunEngine(ctx context.Context, bin, model, prompt string) bool {
+func (a *app) polishRunEngine(ctx context.Context, bin, model, prompt string, onPort, onReady func(int)) bool {
 	if a.polish.runEngineFn != nil {
+		if onPort != nil {
+			onPort(polishPort)
+		}
+		if onReady != nil {
+			onReady(polishPort)
+		}
 		return a.polish.runEngineFn(ctx, bin, model, prompt, a.polishLog)
 	}
-	return runPolishEngine(ctx, bin, model, prompt, a.polishLog)
+	return runPolishEngineOnPort(ctx, bin, model, prompt, polishPort, onPort, onReady, a.polishLog)
 }
 
 // refreshPolishDisk checks every polish tier on disk and updates the cached
@@ -279,7 +295,15 @@ func (a *app) startPolishDownload(spec polishSpec, useAfter bool) {
 			})
 		}
 
-		err := a.ensurePolishModelWith(ctx, client, hosts, spec.RelPath, path, spec.SHA256, progress)
+		var err error
+		if need := max(int64(0), spec.SizeBytes-partSize(path)); need > 0 {
+			if free, ferr := polishDiskFree(filepath.Dir(path)); ferr == nil && free < need+polishDiskReserve {
+				err = fmt.Errorf("not enough disk space: need %s free, only %s available", uitext.HumanBytes(need+polishDiskReserve), uitext.HumanBytes(free))
+			}
+		}
+		if err == nil {
+			err = a.ensurePolishModelWith(ctx, client, hosts, spec.RelPath, path, spec.SHA256, progress)
+		}
 
 		a.polish.mu.Lock()
 		delete(a.polish.downloads, spec.ID)
@@ -321,6 +345,8 @@ func (a *app) startPolishDownload(spec polishSpec, useAfter bool) {
 					})
 				}
 			})
+		} else if shouldUse {
+			a.post(func() { a.setProblem(problemPolish, "", nil) })
 		}
 	}()
 }
@@ -422,12 +448,22 @@ func (a *app) switchPolishEngine(spec polishSpec, redownloadOnCorrupt bool) {
 	}
 	model := a.polishModelPathFor(spec)
 
+	sw := make(chan struct{})
 	a.polish.mu.Lock()
 	a.polish.engineSeq++
 	seq := a.polish.engineSeq
+	a.polish.switching = sw
 	a.polish.mu.Unlock()
 
 	go func() {
+		defer func() {
+			a.polish.mu.Lock()
+			if a.polish.switching == sw {
+				a.polish.switching = nil
+			}
+			a.polish.mu.Unlock()
+			close(sw)
+		}()
 		a.polish.switchMu.Lock()
 		defer a.polish.switchMu.Unlock()
 
@@ -478,7 +514,7 @@ func (a *app) switchPolishEngine(spec polishSpec, redownloadOnCorrupt bool) {
 		}
 
 		ctx, cancel := context.WithCancel(context.Background())
-		eng := &polishEngineRun{tierID: spec.ID, cancel: cancel, done: make(chan struct{})}
+		eng := &polishEngineRun{tierID: spec.ID, cancel: cancel, ready: make(chan struct{}), done: make(chan struct{})}
 		a.polish.mu.Lock()
 		if seq != a.polish.engineSeq {
 			a.polish.mu.Unlock()
@@ -490,14 +526,27 @@ func (a *app) switchPolishEngine(spec polishSpec, redownloadOnCorrupt bool) {
 
 		go func() {
 			defer close(eng.done)
+			defer eng.markReady()
 			defer func() {
 				a.polish.mu.Lock()
 				if a.polish.engine == eng {
 					a.polish.engine = nil
+					a.polish.activePort = 0
 				}
 				a.polish.mu.Unlock()
 			}()
-			gaveUp := a.polishRunEngine(ctx, bin, model, prompt)
+			setPort := func(port int) {
+				a.polish.mu.Lock()
+				if a.polish.engine == eng {
+					a.polish.activePort = port
+				}
+				a.polish.mu.Unlock()
+			}
+			onReady := func(port int) {
+				setPort(port)
+				eng.markReady()
+			}
+			gaveUp := a.polishRunEngine(ctx, bin, model, prompt, setPort, onReady)
 			if gaveUp && ctx.Err() == nil {
 				a.post(func() {
 					a.setProblem(problemPolish, "engine", &core.Notification{

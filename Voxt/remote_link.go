@@ -196,6 +196,9 @@ func (a *app) openRemote(_ context.Context, p settings.Provider) (local.Chat, er
 	if err != nil {
 		return nil, err
 	}
+	if utterLockedUI && isBundledPolishProvider(p) {
+		return &bundledPolishChat{app: a, provider: p, key: key, httpClient: a.remoteHTTP.Load()}, nil
+	}
 	return providers.Open(p, key, a.remoteHTTP.Load())
 }
 
