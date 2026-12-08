@@ -64,7 +64,9 @@ func (s *live) finalPass(pcm []byte) {
 			// The server died under the recording (a crash, memory pressure): the audio is all here, so once more on a new one.
 			if l, aerr := s.a.rt.acquire(s.ctx, s.a.spec, s.a.dir, s.a.draft); aerr == nil {
 				s.a.rt.logf("warning", "%s: its server died during the session (%v): the Final runs again on a new one", s.a.spec.ID, err)
-				text, language, err = s.a.final(s.ctx, l, tail, hint, finalBias, known)
+				retryKnown := known
+				retryKnown.session = "" // the old realtime_session belonged to the dead server
+				text, language, err = s.a.final(s.ctx, l, tail, hint, finalBias, retryKnown)
 				l.release()
 			}
 		}

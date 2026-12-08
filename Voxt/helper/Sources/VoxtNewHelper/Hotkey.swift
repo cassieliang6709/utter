@@ -175,13 +175,20 @@ final class HotkeyTap: @unchecked Sendable {
         t.schedule(deadline: .now() + 2, repeating: 2)
         t.setEventHandler { [weak self, weak t] in
             guard let self else { t?.cancel(); return }
-            guard self.lock.withLock({ self.tap != nil }) else { t?.cancel(); return }
+            guard let port = self.lock.withLock({ self.tap }) else { t?.cancel(); return }
             if !AXIsProcessTrusted() {
                 t?.cancel()
                 self.uninstall()
                 self.lock.withLock { self.lastError = "Accessibility was turned off; retrying every 2 s" }
                 self.out.notify(Method.hotkeyState, self.status())
                 self.scheduleRetry()
+                return
+            }
+            // macOS can disable an event tap across sleep/wake or Mach queue
+            // stalls without delivering tapDisabledByTimeout; re-enable here.
+            if !CGEvent.tapIsEnabled(tap: port) {
+                self.lock.withLock { self.recognizer.reset() }
+                CGEvent.tapEnable(tap: port, enable: true)
             }
         }
         t.resume()
