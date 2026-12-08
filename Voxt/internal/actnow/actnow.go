@@ -74,8 +74,8 @@ type Family struct {
 	readOnly   bool
 	standalone bool
 	hub        string // Config.Hub
-	store    *fammodels.Store
-	runtime  *Runtime
+	store      *fammodels.Store
+	runtime    *Runtime
 
 	backup atomic.Bool // models.backup, as last read (library.go)
 
