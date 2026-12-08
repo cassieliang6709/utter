@@ -93,5 +93,12 @@
   "Clean-up engine stopped": "整理引擎已停止",
   "The local clean-up engine exited repeatedly. Transcribe types the text as recognised until it restarts.": "本地整理引擎连续异常退出。重新启动前，转录直接输入识别出的文字。",
   "Optional. Turn on to download and speed up recognition.": "可选。开启后可下载加速模型以提升识别速度。",
+  "Text polish model": "文字整理模型",
+  "Fast (0.6B)": "轻快（0.6B）",
+  "Quality (1.7B)": "高质量（1.7B）",
+  "Faster, lower memory": "速度快、省内存",
+  "Better self-correction and punctuation (16 GB+ RAM)": "改口纠错与标点更稳（推荐 16 GB+ 内存）",
+  "Downloading: %s of %s (%d%%)": "正在下载：%s / %s（%d%%）",
+  "Download failed": "下载失败",
   "The speech models in use do not take it while they recognise. The language model still gets it when it corrects a meeting's transcript, and your dictionary still guides its clean-up.": "正在用的语音识别模型识别时不用它。语言模型校对会议转录稿时仍会用到它，词典也仍会用于语言模型整理。"
 }

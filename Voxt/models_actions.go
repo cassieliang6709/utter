@@ -30,4 +30,8 @@ type modelsActions interface {
 	autosaveSpeechContext(changed, focused bool)
 	openModelAssignment(kind, id string)
 	applyModelAssignment()
+	downloadPolishModel(id string)
+	cancelPolishModel(id string)
+	usePolishModel(id string)
+	deletePolishModel(id string)
 }

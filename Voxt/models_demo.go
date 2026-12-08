@@ -39,6 +39,18 @@ func (host *meetingDemoHost) followNetwork(key string, on bool) {
 	host.record("followNetwork %s %t", key, on)
 }
 func (host *meetingDemoHost) downloadModel(id string) { host.record("downloadModel %s", id) }
+func (host *meetingDemoHost) downloadPolishModel(id string) {
+	host.record("downloadPolishModel %s", id)
+}
+func (host *meetingDemoHost) cancelPolishModel(id string) {
+	host.record("cancelPolishModel %s", id)
+}
+func (host *meetingDemoHost) usePolishModel(id string) {
+	host.record("usePolishModel %s", id)
+}
+func (host *meetingDemoHost) deletePolishModel(id string) {
+	host.record("deletePolishModel %s", id)
+}
 func (host *meetingDemoHost) downloadModelPack(id string) {
 	host.record("downloadModelPack %s", id)
 }

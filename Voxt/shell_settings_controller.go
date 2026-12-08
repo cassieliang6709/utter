@@ -266,7 +266,7 @@ func (a *app) settingsDialogModel(now time.Time) (settingsDialogViewState, tryCa
 	case "models":
 		a.lastSettings = "models"
 		state.Models = &settingsModelsViewState{
-			Models: a.modelsPageModel(), BackBar: a.onboardingBackViewState(modelsPath), RemoteCards: a.remoteCardsModel(local.ASR),
+			Models: a.modelsPageModel(), Polish: a.polishModelsModel(), BackBar: a.onboardingBackViewState(modelsPath), RemoteCards: a.remoteCardsModel(local.ASR),
 		}
 	case "language-models":
 		a.lastSettings = "language-models"

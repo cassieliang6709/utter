@@ -81,6 +81,9 @@ func (a *app) modelsShown() {
 	if a.win != nil && a.models != nil {
 		a.async(a.models.Refresh)
 	}
+	if utterLockedUI {
+		a.refreshPolishDisk()
+	}
 	a.readModelMemory()
 	if !a.memPolling {
 		a.memPolling = true

@@ -65,6 +65,7 @@ type settingsDialogViewState struct {
 // this Mac, the setup guide's way back and the remote speech services.
 type settingsModelsViewState struct {
 	Models      modelsViewState         `json:"models"`
+	Polish      *polishModelsViewState  `json:"polish,omitempty"`
 	BackBar     onboardingBackViewState `json:"back_bar"`
 	RemoteCards remoteCardsViewState    `json:"remote_cards"`
 }

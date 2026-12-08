@@ -28,4 +28,8 @@ func TestDefaultProfileFileNames(t *testing.T) {
 	if utterFileSlug != "voxtnew" {
 		t.Fatalf("utterFileSlug = %q, want voxtnew", utterFileSlug)
 	}
+	a := &app{}
+	if got := a.polishModelsModel(); got != nil {
+		t.Fatalf("polishModelsModel() in non-Utter build = %+v, want nil", got)
+	}
 }

@@ -40,6 +40,24 @@ type Models struct {
 	// as 2.0.2 and 2.0.3 did (the download turned it on), so who
 	// downloaded the draft keeps it (#3873).
 	Faster map[string]bool `json:"faster,omitempty"`
+	// PolishTier selects the bundled Utter text clean-up model tier
+	// ("fast" = 0.6B default, "quality" = 1.7B). Empty or unknown values
+	// default to PolishFast so older documents need no migration.
+	PolishTier string `json:"polishTier,omitempty"`
+}
+
+// The choices of Models.PolishTier.
+const (
+	PolishFast    = "fast"
+	PolishQuality = "quality"
+)
+
+// PolishTierValue returns the normalised polish tier (PolishQuality or PolishFast).
+func (m Models) PolishTierValue() string {
+	if m.PolishTier == PolishQuality {
+		return PolishQuality
+	}
+	return PolishFast
 }
 
 // FasterOn says whether speech model id uses its draft, given whether

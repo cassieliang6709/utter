@@ -70,7 +70,7 @@ type app struct {
 	modelsState
 	memoryState
 	omniState
-	polish *polishRun    // models_polish.go: nil unless the Utter build runs its model
+	polish polishState   // models_polish_controller.go: Utter build's bundled clean-up model
 	llmDbg llmDebugState // llm_debug.go
 	remoteState
 	sessionState

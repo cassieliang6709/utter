@@ -278,3 +278,49 @@ func TestUtterProfileFileNames(t *testing.T) {
 		t.Fatal("unexpected voxtnew.log created in Utter build")
 	}
 }
+
+// TestUtterProfilePolishSectionUI renders Settings → Speech models in both
+// English and zh-Hans, verifies the dual-tier Text polish model card, and
+// clicks "Use it" to confirm real UI interaction persists PolishTier.
+func TestUtterProfilePolishSectionUI(t *testing.T) {
+	a, _, tt := newTestApp(t)
+	tt.SetSize(windowWidth, 1600)
+	t.Cleanup(a.stopPolish)
+
+	fastPath := a.polishModelPathFor(polishSpecForTier(settings.PolishFast))
+	qualPath := a.polishModelPathFor(polishSpecForTier(settings.PolishQuality))
+	if err := os.MkdirAll(filepath.Dir(fastPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fastPath, []byte("fast"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(qualPath, []byte("quality"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshPolishDisk()
+
+	a.navigate(modelsPath)
+	frames(tt)
+	for _, want := range []string{"Text polish model", "Fast (0.6B)", "Quality (1.7B)", "In use"} {
+		if !has(tt, want) {
+			t.Fatalf("missing %q on Utter Speech models page: %q", want, tt.Texts())
+		}
+	}
+
+	scrollSettingsToText(tt, "Use Quality (1.7B)")
+	clickControl(t, tt, "Use Quality (1.7B)")
+	frames(tt)
+	if got := a.prefs.Models.PolishTierValue(); got != settings.PolishQuality {
+		t.Fatalf("after clicking Use Quality, PolishTier = %q, want quality", got)
+	}
+
+	// Verify zh-Hans localization renders cleanly with no untranslated English labels.
+	a.updateSettings(func(s *settings.Settings) { s.General.Language = "zh-Hans" })
+	frames(tt)
+	for _, want := range []string{"文字整理模型", "轻快（0.6B）", "高质量（1.7B）", "正在使用"} {
+		if !has(tt, want) {
+			t.Fatalf("missing zh-Hans text %q on Utter Speech models page: %q", want, tt.Texts())
+		}
+	}
+}

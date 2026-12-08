@@ -1,13 +1,11 @@
 package main
 
-// The Utter build's own clean-up model (-tags utter): a fine-tuned
-// Qwen3-0.6B (Hugging Face liangyue36/qwen3-0.6b-dictation-polish-GGUF)
-// served by voxt_polish_cpp, which the bundle carries in
-// Contents/Resources/polish. Settings with no language model at all get
-// it as the custom service at polishEndpoint; the model downloads on the
-// first start and the engine runs while the app does. A custom service at
-// any other address is the user's own: nothing downloads or runs. Other
-// builds never start it (utterLockedUI).
+// The Utter build's bundled clean-up models (-tags utter): a fine-tuned
+// Qwen3-0.6B ("fast", default) and Qwen3-1.7B ("quality", 16 GB+ RAM) served
+// by voxt_polish_cpp from Contents/Resources/polish. Settings with no
+// language model at all get it as the custom service at polishEndpoint; a
+// custom service at any other address is the user's own (nothing downloads or
+// runs). Other builds never start it (utterLockedUI).
 
 import (
 	"context"
@@ -22,25 +20,78 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/sgl-project/sglang-omni/Voxt/internal/core"
-	"github.com/sgl-project/sglang-omni/Voxt/internal/i18n"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/llm"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/settings"
 )
 
 const (
-	polishPort      = 18090
-	polishModelName = "qwen3-0.6b-polish"
+	polishPort       = 18090
+	polishModelName  = "qwen3-0.6b-polish"
+	polishTierFastID = "polish.fast"
+	polishTierQualID = "polish.quality"
+
 	polishModelFile = "qwen3-0.6b-polish-v8b-q8_0.gguf"
 	polishModelPath = "liangyue36/qwen3-0.6b-dictation-polish-GGUF/resolve/bcb35ef4ffa8de3b66c30d3b08cbc79de2605a90/" + polishModelFile
 	polishModelSHA  = "f02d9c62d249bad358d491ec0864509c7dfe5b370c216f18951282e80a3dfc43"
-	problemPolish   = "problem/polish"
-	polishSource    = "polish"
+	polishFastSize  = 610 << 20
+
+	polishQualFile = "qwen3-1.7b-lora-v2_1-dpo-q6_k.gguf"
+	polishQualPath = "liangyue36/qwen3-1.7b-dictation-polish-GGUF/resolve/main/" + polishQualFile
+	polishQualSHA  = "b9cfc99f576437a231fb7c7b35821b1a6d3b5d9d90188db542a323c15bc4cd7f"
+	polishQualSize = 1417754496
+
+	problemPolish = "problem/polish"
+	polishSource  = "polish"
 )
+
+// polishSpec describes one downloadable Utter clean-up model tier.
+type polishSpec struct {
+	ID        string
+	Tier      string // settings.PolishFast | settings.PolishQuality
+	File      string
+	RelPath   string
+	SHA256    string
+	SizeBytes int64
+}
+
+var polishCatalog = []polishSpec{
+	{
+		ID:        polishTierFastID,
+		Tier:      settings.PolishFast,
+		File:      polishModelFile,
+		RelPath:   polishModelPath,
+		SHA256:    polishModelSHA,
+		SizeBytes: polishFastSize,
+	},
+	{
+		ID:        polishTierQualID,
+		Tier:      settings.PolishQuality,
+		File:      polishQualFile,
+		RelPath:   polishQualPath,
+		SHA256:    polishQualSHA,
+		SizeBytes: polishQualSize,
+	},
+}
+
+func polishSpecForTier(tier string) polishSpec {
+	if tier == settings.PolishQuality {
+		return polishCatalog[1]
+	}
+	return polishCatalog[0]
+}
+
+func polishSpecByID(id string) (polishSpec, bool) {
+	for _, s := range polishCatalog {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return polishSpec{}, false
+}
 
 // polishHosts are where the model is downloaded from, in order: domestic
 // Hugging Face mirror first for mainland China users, then huggingface.co.
@@ -73,94 +124,35 @@ func usesBundledPolish(s settings.Settings) bool {
 	return false
 }
 
-// polishRun is the running bundled model: its download and engine.
-type polishRun struct {
-	cancel context.CancelFunc
-	done   sync.WaitGroup
-}
-
-// polishModelPath keeps the bundled polish GGUF alongside the main speech models.
-func (a *app) polishModelPath() string {
+// polishDir returns the folder holding bundled clean-up GGUF weights.
+func (a *app) polishDir() string {
 	if a.models != nil && a.models.Hub() != "" {
-		return filepath.Join(a.models.Hub(), "polish", polishModelFile)
+		return filepath.Join(a.models.Hub(), "polish")
 	}
-	return filepath.Join(a.dataHome, "polish", polishModelFile)
+	return filepath.Join(a.dataHome, "polish")
 }
 
-// startPolish adopts and starts the bundled clean-up model (main thread,
-// once at start).
-func (a *app) startPolish() {
-	if !utterLockedUI || a.polish != nil {
-		return
-	}
-	if s := a.prefs; adoptPolish(&s) {
-		a.updateSettings(func(s *settings.Settings) { adoptPolish(s) })
-	}
-	if !usesBundledPolish(a.prefs) {
-		return
-	}
-	exe, _ := os.Executable()
-	res := filepath.Join(filepath.Dir(exe), "..", "Resources", "polish")
-	bin, prompt := filepath.Join(res, "voxt_polish_cpp"), filepath.Join(res, "system_prompt.txt")
-	if _, err := os.Stat(bin); err != nil {
-		a.polishLog("warning", "no bundled clean-up engine: "+err.Error())
-		return
-	}
-	model := a.polishModelPath()
-	ctx, cancel := context.WithCancel(context.Background())
-	run := &polishRun{cancel: cancel}
-	a.polish = run
-	run.done.Add(1)
-	go func() {
-		defer run.done.Done()
-		defer a.post(func() {
-			if a.polish == run {
-				a.polish = nil
-			}
-		})
-		if err := a.ensurePolishModel(ctx, model); err != nil {
-			if ctx.Err() == nil {
-				a.polishLog("error", "clean-up model download: "+err.Error())
-				a.post(func() {
-					a.setProblem(problemPolish, "download", &core.Notification{Severity: core.SeverityWarning,
-						Title: i18n.T("Could not download the clean-up model"),
-						Body:  i18n.T("Transcribe types the text as recognised until it is ready. Click Retry or restart Voxt to try again."),
-						Link:  linkRetryPolish})
-				})
-			}
-			return
-		}
-		a.post(func() { a.setProblem(problemPolish, "", nil) })
-		if runPolishEngine(ctx, bin, model, prompt, a.polishLog) && ctx.Err() == nil {
-			a.post(func() {
-				a.setProblem(problemPolish, "engine", &core.Notification{Severity: core.SeverityWarning,
-					Title: i18n.T("Clean-up engine stopped"),
-					Body:  i18n.T("The local clean-up engine exited repeatedly. Transcribe types the text as recognised until it restarts."),
-					Link:  linkRetryPolish})
-			})
-		}
-	}()
+// polishModelPathFor returns the GGUF path for spec.
+func (a *app) polishModelPathFor(spec polishSpec) string {
+	return filepath.Join(a.polishDir(), spec.File)
 }
 
-// retryPolish stops any finished/failed polish run and starts again.
-func (a *app) retryPolish() {
-	a.stopPolish()
-	a.setProblem(problemPolish, "", nil)
-	a.startPolish()
+// selectedPolishSpec returns the spec persisted in settings (default fast 0.6B).
+func (a *app) selectedPolishSpec() polishSpec {
+	return polishSpecForTier(a.prefs.Models.PolishTierValue())
 }
 
-// stopPolish stops the download and the engine (quit).
-func (a *app) stopPolish() {
-	if run := a.polish; run != nil {
-		run.cancel()
-		run.done.Wait()
-		a.polish = nil
-	}
+// polishModelPath returns the GGUF path for the currently selected polish tier.
+func (a *app) polishModelPath() string {
+	return a.polishModelPathFor(a.selectedPolishSpec())
 }
 
 // polishHTTPClientAndHosts builds the HTTP client (respecting system or
 // custom proxy from Network settings) and ordered Hugging Face hosts.
 func (a *app) polishHTTPClientAndHosts() (*http.Client, []string) {
+	if a.polish.httpClientFn != nil {
+		return a.polish.httpClientFn()
+	}
 	client := http.DefaultClient
 	var hosts []string
 	addHost := func(raw string) {
@@ -217,14 +209,9 @@ func verifyFileSHA(path, want string) error {
 	return checkSum(h, want)
 }
 
-// ensurePolishModel downloads the model to path unless a valid copy is
-// already there, checked against polishModelSHA, showing its progress.
-func (a *app) ensurePolishModel(ctx context.Context, path string) error {
-	client, hosts := a.polishHTTPClientAndHosts()
-	return a.ensurePolishModelWith(ctx, client, hosts, polishModelPath, path, polishModelSHA)
-}
-
-func (a *app) ensurePolishModelWith(ctx context.Context, client *http.Client, hosts []string, relPath, path, wantSHA string) error {
+// ensurePolishModelWith verifies an existing copy at path (removing it if
+// corrupted) or downloads relPath from hosts with Range resume and SHA-256 check.
+func (a *app) ensurePolishModelWith(ctx context.Context, client *http.Client, hosts []string, relPath, path, wantSHA string, progress func(done, total int64)) error {
 	if _, err := os.Stat(path); err == nil {
 		if err := verifyFileSHA(path, wantSHA); err == nil {
 			return nil
@@ -236,22 +223,6 @@ func (a *app) ensurePolishModelWith(ctx context.Context, client *http.Client, ho
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	last := -1
-	progress := func(done, total int64) {
-		pct := int(done * 100 / max(total, 1))
-		if pct/5 == last/5 {
-			return
-		}
-		last = pct
-		mb := total >> 20
-		a.post(func() {
-			a.setProblem(problemPolish, "downloading", &core.Notification{Severity: core.SeverityInfo,
-				Title: i18n.T("Downloading the clean-up model"),
-				Body:  i18n.T("%d%% of %d MB. Transcribe types the text as recognised until it is ready.", pct, mb)})
-		})
-	}
-	// Attempts go on, configured endpoints and mirrors in turn, while they
-	// bring bytes; six in a row that bring nothing give up until retried.
 	var err error
 	for attempt, idle := 0, 0; idle < 6; attempt++ {
 		host := hosts[attempt%len(hosts)]
@@ -290,9 +261,7 @@ var polishStall = 30 * time.Second
 
 // downloadVerified downloads url to path through path+".part", going on
 // from what an earlier attempt left there (a Range request), and keeps the
-// file only when its SHA-256 is sum. A connection that brings nothing for
-// stall is dropped, its bytes kept for the next attempt; a file with the
-// wrong checksum is deleted.
+// file only when its SHA-256 is sum.
 func downloadVerified(ctx context.Context, client *http.Client, url, path, sum string, stall time.Duration, progress func(done, total int64)) error {
 	part := path + ".part"
 	f, err := os.OpenFile(part, os.O_CREATE|os.O_RDWR, 0o644)
@@ -307,8 +276,6 @@ func downloadVerified(ctx context.Context, client *http.Client, url, path, sum s
 	}
 	reqCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	// The watchdog runs from the request on: a connection, a TLS
-	// handshake or a redirect can hang as well as the body.
 	var last atomic.Int64
 	last.Store(time.Now().UnixNano())
 	var stalled atomic.Bool
@@ -367,7 +334,7 @@ func downloadVerified(ctx context.Context, client *http.Client, url, path, sum s
 	}
 	if err := checkSum(h, sum); err != nil {
 		_ = f.Close()
-		_ = os.Remove(part) // a wrong file is never kept, nor gone on from
+		_ = os.Remove(part)
 		return err
 	}
 	if err := f.Close(); err != nil {
@@ -387,7 +354,7 @@ type progressReader struct {
 	r     io.Reader
 	total int64
 	done  int64
-	last  *atomic.Int64 // the time of the last bytes, for the stall check
+	last  *atomic.Int64
 	fn    func(done, total int64)
 }
 
@@ -405,7 +372,7 @@ func (p *progressReader) Read(b []byte) (int, error) {
 
 // runPolishEngine runs the engine until ctx ends, starting it again after
 // it exits; it gives up after three exits within a minute of starting
-// (the port taken, a broken model) and reports true when it gave up.
+// and reports true when it gave up.
 func runPolishEngine(ctx context.Context, bin, model, prompt string, log func(level, msg string)) bool {
 	quick := 0
 	for ctx.Err() == nil && quick < 3 {
@@ -443,7 +410,7 @@ type polishLogWriter struct{ log func(level, msg string) }
 
 func (w polishLogWriter) Write(b []byte) (int, error) {
 	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
-		if strings.Trim(line, ". ") != "" { // not llama.cpp's loading dots
+		if strings.Trim(line, ". ") != "" {
 			w.log("debug", line)
 		}
 	}

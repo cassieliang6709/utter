@@ -115,6 +115,7 @@
   "The language model did not answer in time, so the recognised text was inserted.": "语言模型没有及时响应，已插入识别原文。",
   "The language model failed, so the recognised text was inserted.": "语言模型出错了，已插入识别原文。",
   "Inserted into %s": "已插入到 %s",
+  "In use": "正在使用",
   "Inserting…": "插入中…",
   "Language model": "语言模型",
   "Language models": "语言模型",
