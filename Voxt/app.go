@@ -147,6 +147,12 @@ func (a *app) toast(msg string) {
 // quit releases what the app holds; it runs in App.OnQuit, before the
 // library closes.
 func (a *app) quit() {
+	if a.stopRecordingSweep != nil {
+		a.stopRecordingSweep()
+	}
+	if a.stopMeetingSweep != nil {
+		a.stopMeetingSweep()
+	}
 	a.closeHistoryAccess() // history_access.go: the socket goes first
 	a.closeTranscribeSocket()
 	a.closeDictionarySocket()

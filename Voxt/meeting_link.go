@@ -26,9 +26,10 @@ import (
 const meetingLogSource = "meeting"
 
 type meetingState struct {
-	meetMgr   *meeting.Manager
-	meetSnap  meeting.Snapshot
-	meetingUI *meetingSettingsUI // settings_meeting.go
+	meetMgr          *meeting.Manager
+	meetSnap         meeting.Snapshot
+	meetingUI        *meetingSettingsUI // settings_meeting.go
+	stopMeetingSweep context.CancelFunc
 }
 
 func (a *app) openMeetings() {

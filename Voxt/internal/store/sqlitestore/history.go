@@ -242,26 +242,42 @@ func (r *historyRepo) DeleteAll(ctx context.Context, kind store.Kind) (int, erro
 // test of a failure).
 var compaction = []string{"INSERT INTO history_fts(history_fts) VALUES('optimize')", "VACUUM", "PRAGMA wal_checkpoint(TRUNCATE)"}
 
+const expireAudioBatch = 200
+
 func (r *historyRepo) ExpireAudio(ctx context.Context, now time.Time) (int, error) {
 	// RETURNING gives the new values: the names first, then one guarded
-	// update a row (a recording retried meanwhile stays).
-	rows, err := r.db.Query(ctx, `SELECT seq, audio FROM history WHERE audio != '' AND audio_until > 0 AND audio_until <= ?`, now.UnixMilli())
-	if err != nil || len(rows.Values) == 0 {
-		return 0, wrap("history audio", err)
-	}
-	stmts := make([]sqlite.Statement, 0, len(rows.Values))
-	for _, row := range rows.Values {
-		stmts = append(stmts, sqlite.Statement{SQL: `UPDATE history SET audio = '', audio_until = 0 WHERE seq = ? AND audio = ? AND audio_until > 0`, Args: []any{row[0], row[1]}})
-	}
-	res, err := r.db.Transaction(ctx, stmts)
-	if err != nil {
-		return 0, wrap("history audio", err)
-	}
-	var gone [][]any
-	for i, x := range res {
-		if x.Changes > 0 {
-			gone = append(gone, []any{rows.Values[i][1]})
+	// update a row (a recording retried meanwhile stays). Process in bounded
+	// batches so a large backlog never starves foreground reads/writes on db.gate.
+	cutoff := now.UnixMilli()
+	total := 0
+	for {
+		rows, err := r.db.Query(ctx, `SELECT seq, audio FROM history WHERE audio != '' AND audio_until > 0 AND audio_until <= ? ORDER BY seq LIMIT ?`, cutoff, expireAudioBatch)
+		if err != nil {
+			return total, wrap("history audio", err)
+		}
+		if len(rows.Values) == 0 {
+			return total, nil
+		}
+		stmts := make([]sqlite.Statement, 0, len(rows.Values))
+		for _, row := range rows.Values {
+			stmts = append(stmts, sqlite.Statement{SQL: `UPDATE history SET audio = '', audio_until = 0 WHERE seq = ? AND audio = ? AND audio_until > 0`, Args: []any{row[0], row[1]}})
+		}
+		res, err := r.db.Transaction(ctx, stmts)
+		if err != nil {
+			return total, wrap("history audio", err)
+		}
+		var gone [][]any
+		for i, x := range res {
+			if x.Changes > 0 {
+				gone = append(gone, []any{rows.Values[i][1]})
+			}
+		}
+		total += len(gone)
+		if err := r.removeAudios(gone); err != nil {
+			return total, err
+		}
+		if len(gone) == 0 || len(rows.Values) < expireAudioBatch {
+			return total, nil
 		}
 	}
-	return len(gone), r.removeAudios(gone)
 }

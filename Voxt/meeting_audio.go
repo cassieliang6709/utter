@@ -18,19 +18,38 @@ import (
 // expireMeetingAudio deletes those recordings once their time is up:
 // now, then every recordingSweep (history_retry.go's).
 func (a *app) expireMeetingAudio() {
+	if a.stopMeetingSweep != nil {
+		a.stopMeetingSweep()
+	}
+	sweepCtx, stop := context.WithCancel(context.Background())
+	a.stopMeetingSweep = stop
 	dir := filepath.Join(a.dataDir(), "meetings")
 	go func() {
+		timer := time.NewTimer(recordingSweep)
+		defer timer.Stop()
 		for {
-			n, err := a.sweepMeetingAudio(dir)
+			n, err := a.sweepMeetingAudioCtx(sweepCtx, dir)
+			if sweepCtx.Err() != nil {
+				return
+			}
 			if n > 0 || err != nil {
 				msg := fmt.Sprintf("deleted %d meetings' recordings kept after a failure", n)
+				level := core.SeverityInfo
 				if err != nil {
 					msg += ": " + err.Error()
+					level = core.SeverityWarning
 				}
-				a.logs.Append(core.LogEntry{Time: time.Now(), Level: core.SeverityInfo, Source: meetingLogSource, Message: msg})
-				a.post(a.loadMeetings)
+				a.logs.Append(core.LogEntry{Time: time.Now(), Level: level, Source: meetingLogSource, Message: msg})
+				if n > 0 {
+					a.post(a.loadMeetings)
+				}
 			}
-			time.Sleep(recordingSweep)
+			timer.Reset(recordingSweep)
+			select {
+			case <-sweepCtx.Done():
+				return
+			case <-timer.C:
+			}
 		}
 	}()
 }
@@ -38,8 +57,12 @@ func (a *app) expireMeetingAudio() {
 // sweepMeetingAudio deletes the recordings of one pass of expired
 // meetings and clears their fields.
 func (a *app) sweepMeetingAudio(dir string) (int, error) {
+	return a.sweepMeetingAudioCtx(context.Background(), dir)
+}
+
+func (a *app) sweepMeetingAudioCtx(parent context.Context, dir string) (int, error) {
 	ms := a.lib.store.Meetings()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
 	expired, err := ms.ExpiredAudio(ctx, time.Now())
 	if err != nil {

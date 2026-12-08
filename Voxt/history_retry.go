@@ -89,21 +89,40 @@ func (a *app) retryFromNotice(id string) {
 const recordingSweep = time.Hour
 
 func (a *app) expireRecordings() {
+	if a.stopRecordingSweep != nil {
+		a.stopRecordingSweep()
+	}
+	sweepCtx, stop := context.WithCancel(context.Background())
+	a.stopRecordingSweep = stop
 	history := a.lib.store.History()
 	go func() {
+		timer := time.NewTimer(recordingSweep)
+		defer timer.Stop()
 		for {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(sweepCtx, 30*time.Second)
 			count, err := history.ExpireAudio(ctx, time.Now())
 			cancel()
+			if sweepCtx.Err() != nil {
+				return
+			}
 			if count > 0 || err != nil {
 				message := fmt.Sprintf("deleted %d recordings kept for a retry", count)
+				level := core.SeverityInfo
 				if err != nil {
 					message += ": " + err.Error()
+					level = core.SeverityWarning
 				}
-				a.logs.Append(core.LogEntry{Time: time.Now(), Level: core.SeverityInfo, Source: sessionSource, Message: message})
-				a.post(a.historyChanged)
+				a.logs.Append(core.LogEntry{Time: time.Now(), Level: level, Source: sessionSource, Message: message})
+				if count > 0 {
+					a.post(a.historyChanged)
+				}
 			}
-			time.Sleep(recordingSweep)
+			timer.Reset(recordingSweep)
+			select {
+			case <-sweepCtx.Done():
+				return
+			case <-timer.C:
+			}
 		}
 	}()
 }

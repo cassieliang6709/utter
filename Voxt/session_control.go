@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"strings"
 	"time"
 
@@ -200,6 +201,9 @@ func (a *app) setDelivery(id, how string, into proto.App) {
 	})
 }
 
+// pasteLastDeliver is deliver.Insert; tests swap it to inspect requests.
+var pasteLastDeliver = deliver.Insert
+
 // pasteLast pastes the last result into target (⌃⌘V, the menu bar).
 func (a *app) pasteLast(target proto.App) {
 	if a.mgr == nil {
@@ -210,11 +214,22 @@ func (a *app) pasteLast(target proto.App) {
 		a.showNotice(sessionNotice{text: i18n.T("Nothing to paste yet.")})
 		return
 	}
+	if (target.PID == 0 || isSelf(target)) && a.lastOther.PID != 0 {
+		target = a.lastOther
+	}
+	keepClipboard := a.prefs.General.CopyResult
 	io := a.textIO() // family_runtime.go: the family's paste rule
 	a.async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		res := deliver.Insert(ctx, io, deliver.Request{Text: text, Target: target, VerifyMS: deliver.DefaultVerifyMS})
+		res := pasteLastDeliver(ctx, io, deliver.Request{
+			Text:          text,
+			Target:        target,
+			KeepClipboard: keepClipboard,
+			Self:          os.Getpid(),
+			Activate:      func(pid int) bool { ok, _ := activateTarget(pid); return ok },
+			VerifyMS:      deliver.DefaultVerifyMS,
+		})
 		a.post(func() {
 			if !res.Inserted {
 				a.showNotice(sessionNotice{text: uitext.DeliveryText(res, target)})

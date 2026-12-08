@@ -20,12 +20,13 @@ import (
 const historyLimit = 500
 
 type historyState struct {
-	hist            historyView
-	histUI          historyLocalUI
-	histSet         histSettingsState
-	histSetUI       historySettingsLocalUI
-	homeDir         string
-	defaultAudioDir string
+	hist               historyView
+	histUI             historyLocalUI
+	histSet            histSettingsState
+	histSetUI          historySettingsLocalUI
+	homeDir            string
+	defaultAudioDir    string
+	stopRecordingSweep context.CancelFunc
 }
 
 type historyView struct {
