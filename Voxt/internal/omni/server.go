@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sgl-project/sglang-omni/Voxt/internal/asr"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/resident"
 )
 
@@ -123,7 +124,11 @@ func (s *server) launch(op *startOp) {
 	s.start, s.spawned = nil, nil
 	switch {
 	case err != nil:
-		op.err = &asr.Error{Kind: asr.KindServer, Provider: Provider, Detail: "the local speech model did not start: " + err.Error(), Err: err}
+		kind := asr.KindServer
+		if errors.Is(err, local.ErrNotInstalled) {
+			kind = asr.KindConfig
+		}
+		op.err = &asr.Error{Kind: kind, Provider: Provider, Detail: "the local speech model did not start: " + err.Error(), Err: err}
 	case s.retired:
 		op.err = &asr.Error{Kind: asr.KindServer, Provider: Provider, Detail: "the speech model was switched", Err: errRetired}
 		go p.stop()

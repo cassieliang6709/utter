@@ -56,6 +56,8 @@ func onboardingSessionProblemNotice(translator *i18n.Translator, problem *sessio
 			notice.text = translator.T("Full recognition took too long, so the live text was used.")
 		case problem.Degraded:
 			notice.text = translator.T("Full recognition failed, so the live text was used.")
+		case errors.Is(problem.Err, local.ErrNotInstalled):
+			notice.text, notice.action = message, actionModels
 		case errors.Is(problem.Err, dictation.ErrNotAllowed):
 			notice.text, notice.action = translator.T("Speech recognition failed: %s", message), actionPermissions
 		default:
@@ -103,6 +105,10 @@ func onboardingModelErrorText(translator *i18n.Translator, err error) (string, s
 	}
 	more := err.Error()
 	if errors.Is(err, local.ErrNotInstalled) {
+		var speechError *asr.Error
+		if errors.As(err, &speechError) {
+			return translator.T("The speech model files are missing. Download it again in Settings → Speech models."), more
+		}
 		return translator.T("The model is not installed."), more
 	}
 	if errors.Is(err, local.ErrNoRuntime) {

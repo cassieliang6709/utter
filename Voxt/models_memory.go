@@ -75,9 +75,12 @@ func (a *app) readModelMemory() {
 	})
 }
 
-// modelsShown runs when the Speech models page shows: it measures now,
-// then every memPoll while the page stays in front.
+// modelsShown runs when the Speech models page shows: it refreshes disk
+// status and measures loaded memory now, then polls memory every memPoll.
 func (a *app) modelsShown() {
+	if a.win != nil && a.models != nil {
+		a.async(a.models.Refresh)
+	}
 	a.readModelMemory()
 	if !a.memPolling {
 		a.memPolling = true

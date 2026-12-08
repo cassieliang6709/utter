@@ -19,6 +19,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"slices"
 	"sync"
@@ -389,6 +390,13 @@ func (a *app) sessionEnded(s session.Snapshot) {
 		a.loadNotes() // notes_page.go: the page shows it
 	}
 	if p := s.Problem; p != nil && s.State != session.Cancelled && !(s.Card && s.State == session.Failed) {
+		missingModel := p.Code == session.ProblemASR && errors.Is(p.Err, local.ErrNotInstalled)
+		if missingModel {
+			a.invalidateOmniCache()
+			if m := a.models; m != nil {
+				a.async(m.Refresh)
+			}
+		}
 		text, more, action := sessionProblemText(p)
 		switch {
 		case s.Note && s.Card:
@@ -401,8 +409,10 @@ func (a *app) sessionEnded(s session.Snapshot) {
 			n := sessionNotice{text: text, more: more, action: action, warn: p.Degraded || p.Code == session.ProblemNoSpeech, over: back}
 			if p.Code == session.ProblemNoSpeech {
 				n.hold = noSpeechTime
+			} else if missingModel || p.Code == session.ProblemNoASR {
+				n.hold = missingModelNoticeTime
 			}
-			if p.Code == session.ProblemASR && s.Recording {
+			if p.Code == session.ProblemASR && s.Recording && !missingModel {
 				n.action, n.entry = actionRetry, s.ID // the entry kept the recording: Retry
 			}
 			if copied != nil {

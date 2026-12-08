@@ -11,6 +11,7 @@ import (
 	"github.com/sgl-project/sglang-omni/Voxt/internal/dictation"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/i18n"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/llm"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/session"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/uitext"
 )
@@ -41,6 +42,9 @@ func sessionProblemTextFor(translator *i18n.Translator, p *session.Problem) (tex
 				return translator.T("Full recognition took too long, so the live text was used."), more, actionNone
 			}
 			return translator.T("Full recognition failed, so the live text was used."), more, actionNone
+		}
+		if errors.Is(p.Err, local.ErrNotInstalled) {
+			return msg, more, actionModels
 		}
 		if errors.Is(p.Err, dictation.ErrNotAllowed) {
 			return translator.T("Speech recognition failed: %s", msg), more, actionPermissions

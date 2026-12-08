@@ -54,6 +54,7 @@ logs core
 notify core
 omni asr
 omni lang
+omni local
 omni macx
 omni vad
 outmute helper/proto

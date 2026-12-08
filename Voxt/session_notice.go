@@ -44,9 +44,10 @@ type sessionNotice struct {
 // to read: okTime a green check (added, saved), noSpeechTime Nothing was
 // heard.
 const (
-	noticeTime   = 5 * time.Second
-	okTime       = 2 * time.Second
-	noSpeechTime = 1500 * time.Millisecond
+	noticeTime             = 5 * time.Second
+	missingModelNoticeTime = 12 * time.Second
+	okTime                 = 2 * time.Second
+	noSpeechTime           = 1500 * time.Millisecond
 )
 
 // showNotice shows a notice in the overlay; it hides by itself.

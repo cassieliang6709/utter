@@ -421,3 +421,35 @@ func TestWarmSpeech(t *testing.T) {
 		t.Errorf("after the helper started again: %d and %d launches", launched(models.ASRFast), launched(models.ASRAccurate))
 	}
 }
+
+// TestOpenOmniASRDetectsDeletedDirectoryAndEvictsCache verifies that deleting a
+// cached speech model's snapshot directory on disk causes openOmniASR to return
+// local.ErrNotInstalled, clear its cached handles, and refresh Manager status.
+func TestOpenOmniASRDetectsDeletedDirectoryAndEvictsCache(t *testing.T) {
+	fakeOmni(t, omnitest.Opts{})
+	m, _ := openTestModels(t, models.ASRFast, models.VADSilero)
+	a := &app{models: m}
+	t.Cleanup(a.closeOmni)
+
+	dir := m.Dir(models.ASRFast)
+	if _, err := a.openOmniASR(context.Background(), models.ASRFast, dir); err != nil {
+		t.Fatalf("first openOmniASR: %v", err)
+	}
+	if len(a.omniASR) == 0 || a.omniVAD == nil {
+		t.Fatalf("expected cached omniASR and omniVAD")
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	_, err := a.openOmniASR(context.Background(), models.ASRFast, dir)
+	if !errors.Is(err, local.ErrNotInstalled) {
+		t.Fatalf("openOmniASR after dir removal = %v, want local.ErrNotInstalled", err)
+	}
+	a.omniMu.Lock()
+	asrLen, vadNil := len(a.omniASR), a.omniVAD == nil
+	a.omniMu.Unlock()
+	if asrLen != 0 || !vadNil {
+		t.Fatalf("cache not evicted: omniASR=%d omniVAD_nil=%v", asrLen, vadNil)
+	}
+	eventually(t, "models.Manager refreshes deleted model", func() bool { return !m.Installed(models.ASRFast) })
+}

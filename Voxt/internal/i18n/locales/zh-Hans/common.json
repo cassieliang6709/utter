@@ -259,6 +259,7 @@
   "The selection in %s cannot be edited. Copy the result, or click where it should go and insert.": "%s 里选中的文字不能编辑。可以复制结果，或者点一下要放的位置再插入。",
   "The speech model answered something Voxt does not understand.": "语音识别模型返回了 Voxt 无法解析的内容。",
   "The speech model did not accept the audio.": "语音识别模型不接受这段音频。",
+  "The speech model files are missing. Download it again in Settings → Speech models.": "语音识别模型文件缺失，请在设置 → 语音模型重新下载。",
   "The speech model is still downloading (%d%%).": "语音识别模型还在下载（%d%%）。",
   "The speech model stopped or did not answer. Try again in a moment.": "语音识别模型已停止或没有响应。请稍后再试。",
   "The speech model took too long.": "语音识别模型用时过长。",

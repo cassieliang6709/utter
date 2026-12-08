@@ -574,3 +574,52 @@ func TestDeletedBy(t *testing.T) {
 		t.Errorf("forgot who deleted it: %+v", s)
 	}
 }
+
+// TestDownloadRepairsStaleCacheAndMissingDependency verifies Download checks real
+// disk state so externally deleted snapshots or a missing VAD dependency are
+// re-downloaded even before Refresh runs.
+func TestDownloadRepairsStaleCacheAndMissingDependency(t *testing.T) {
+	e := newEnv(t, testCatalog(), Options{})
+	if err := e.m.Download("asr"); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(t, e.m, "asr"); !s.Installed {
+		t.Fatalf("initial download: %+v", s)
+	}
+	asrMod, _ := e.m.Lookup("asr")
+	vadMod, _ := e.m.Lookup("vad")
+
+	// Case 1: only VAD deleted on disk while asr stays installed.
+	if err := os.RemoveAll(SnapshotDir(e.m.Hub(), vadMod, "")); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Download("asr"); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(t, e.m, "asr"); !s.Installed || s.Err != nil {
+		t.Fatalf("repair missing vad: %+v", s)
+	}
+	if dir := Installed(e.m.Hub(), vadMod); dir == "" {
+		t.Fatal("vad was not repaired on disk")
+	}
+
+	// Case 2: both asr and vad deleted on disk with stale in-memory status (no Refresh).
+	if err := os.RemoveAll(SnapshotDir(e.m.Hub(), asrMod, "")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(SnapshotDir(e.m.Hub(), vadMod, "")); err != nil {
+		t.Fatal(err)
+	}
+	if !e.m.Installed("asr") {
+		t.Fatal("expected stale cached Installed=true before Download")
+	}
+	if err := e.m.Download("asr"); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(t, e.m, "asr"); !s.Installed || s.Err != nil {
+		t.Fatalf("redownload after disk wipe: %+v", s)
+	}
+	if Installed(e.m.Hub(), asrMod) == "" || Installed(e.m.Hub(), vadMod) == "" {
+		t.Fatal("asr or vad still missing on disk after redownload")
+	}
+}

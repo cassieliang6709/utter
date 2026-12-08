@@ -88,6 +88,13 @@ func (a *app) omniLog(level, msg string) {
 // loading both: the first session's model loads while the user speaks.
 // Later calls only touch the servers (their idle time starts again).
 func (a *app) openOmniASR(_ context.Context, id, dir string) (asr.Provider, error) {
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		a.invalidateOmniCache()
+		if m := a.models; m != nil {
+			go m.Refresh()
+		}
+		return nil, &asr.Error{Kind: asr.KindConfig, Provider: omni.Provider, Detail: "the model's folder is missing: " + dir, Err: fmt.Errorf("%w: %s", local.ErrNotInstalled, dir)}
+	}
 	a.omniMu.Lock()
 	defer a.omniMu.Unlock()
 	if a.omniEnd {
@@ -205,6 +212,13 @@ func (a *app) omniSilero(rt *omni.Runtime) *omni.VAD {
 	if dir == "" {
 		return nil
 	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		a.omniVAD, a.omniDir = nil, ""
+		if m := a.models; m != nil {
+			go m.Refresh()
+		}
+		return nil
+	}
 	if a.omniVAD == nil || a.omniDir != dir {
 		v, err := omni.NewVAD(rt, dir)
 		if err != nil {
@@ -315,6 +329,15 @@ func (a *app) unloadOmni(id string) {
 	if rt != nil {
 		rt.Unload(id)
 	}
+}
+
+// invalidateOmniCache drops cached ASR/VAD handles after a missing-directory
+// failure so the next open checks fresh disk state.
+func (a *app) invalidateOmniCache() {
+	a.omniMu.Lock()
+	a.omniASR = nil
+	a.omniVAD, a.omniDir = nil, ""
+	a.omniMu.Unlock()
 }
 
 // closeOmni stops the servers (quit).

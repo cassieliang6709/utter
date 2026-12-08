@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/sgl-project/sglang-omni/Voxt/internal/asr"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/session"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/settings"
@@ -29,7 +30,8 @@ func sessionResolvers(lm local.Services) (session.Resolver, session.ASRResolver,
 		result := session.ASRReadiness{}
 		if !skip {
 			provider, model, err := lm.ASR(ctx, id)
-			if err != nil && !errors.Is(err, local.ErrNotInstalled) {
+			var speechErr *asr.Error
+			if err != nil && (!errors.Is(err, local.ErrNotInstalled) || errors.As(err, &speechErr)) {
 				return session.ASRReadiness{Err: err}
 			}
 			if err == nil {

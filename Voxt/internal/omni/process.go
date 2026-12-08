@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
 )
 
 // endpoint is a ready server's address and name.
@@ -56,7 +58,7 @@ type readyEvent struct {
 // cacheLimit: pass spec's --cache-limit-mb (the binary knows it).
 func spawn(cfg Config, spec Spec, dir, draft string, cacheLimit bool) (*process, <-chan readyEvent, error) {
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
-		return nil, nil, fmt.Errorf("no model directory %s", dir)
+		return nil, nil, fmt.Errorf("%w: no model directory %s", local.ErrNotInstalled, dir)
 	}
 	args := []string{"--supervised", "--host", "127.0.0.1", "--port", "0",
 		"--model-directory", dir, "--startup-timeout-s", ftoa(cfg.StartTimeout.Seconds())}

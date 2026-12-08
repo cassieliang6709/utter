@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/sgl-project/sglang-omni/Voxt/internal/asr"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/omni/omnitest"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/resident"
 )
@@ -663,5 +664,26 @@ func TestWithVAD(t *testing.T) {
 	}
 	if b := a.WithVAD(v); b.VAD() == nil || a.VAD() != nil {
 		t.Error("WithVAD")
+	}
+}
+
+// TestMissingModelDirWrapsErrNotInstalled verifies that both NewASR and a
+// subsequent spawn after the directory disappears return KindConfig wrapping
+// local.ErrNotInstalled rather than KindServer.
+func TestMissingModelDirWrapsErrNotInstalled(t *testing.T) {
+	f := newFake(t, omnitest.Opts{}, nil)
+	if _, err := NewASR(f.rt, ASRFast, filepath.Join(f.dir, "missing")); !errors.Is(err, local.ErrNotInstalled) || asr.KindOf(err) != asr.KindConfig {
+		t.Fatalf("NewASR missing dir = %v (kind %v), want ErrNotInstalled + KindConfig", err, asr.KindOf(err))
+	}
+	dir := f.model(ASRFast)
+	a, err := NewASR(f.rt, ASRFast, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Open(context.Background(), asr.StreamRequest{SampleRate: sampleRate}); !errors.Is(err, local.ErrNotInstalled) || asr.KindOf(err) != asr.KindConfig {
+		t.Fatalf("Open after dir removed = %v (kind %v), want ErrNotInstalled + KindConfig", err, asr.KindOf(err))
 	}
 }

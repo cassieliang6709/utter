@@ -251,8 +251,9 @@ func (m *Manager) refresh() {
 	m.mu.Unlock()
 }
 
-// Download starts installing model id and the models it needs, unless
-// it is installed or downloading. Failures are the Status's Err.
+// Download starts installing model id and any missing models it needs,
+// verifying real disk presence so stale cached status or a missing
+// dependency (such as vad.silero) never blocks re-downloading.
 func (m *Manager) Download(id string) error {
 	mod, ok := m.Lookup(id)
 	if !ok {
@@ -261,18 +262,31 @@ func (m *Manager) Download(id string) error {
 	if mod.Borrowed {
 		return fmt.Errorf("%w: %q", ErrBorrowed, id)
 	}
+	mainRev, _ := find(m.store.Hub, mod)
+	needRevs := make(map[string]string, len(mod.Needs))
+	for _, need := range mod.Needs {
+		if n, ok := m.Lookup(need); ok {
+			needRevs[need], _ = find(m.store.Hub, n)
+		}
+	}
 	m.mu.Lock()
-	if m.closed || m.status[id].OnDisk || m.jobs[id] != nil {
+	if m.closed || m.jobs[id] != nil {
 		m.mu.Unlock()
 		return nil
 	}
 	var list []Model
 	for _, need := range mod.Needs {
-		if n, ok := m.Lookup(need); ok && !m.status[need].OnDisk && m.busy[need] == nil {
+		if n, ok := m.Lookup(need); ok && needRevs[need] == "" && m.busy[need] == nil {
 			list = append(list, n)
 		}
 	}
-	list = append(list, mod)
+	if mainRev == "" {
+		list = append(list, mod)
+	}
+	if len(list) == 0 {
+		m.mu.Unlock()
+		return nil
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	j := &job{cancel: cancel, done: make(chan struct{})}
 	for _, l := range list {
@@ -281,12 +295,15 @@ func (m *Manager) Download(id string) error {
 	}
 	m.jobs[id] = j
 	s := m.status[id]
+	if mainRev == "" {
+		s.OnDisk, s.Installed, s.Revision = false, false, ""
+	}
 	s.Err, s.DeletedBy = nil, ""
 	m.status[id] = s
 	client := m.client
 	m.mu.Unlock()
 	m.note(true)
-	go m.run(ctx, client, id, j, list)
+	go m.run(ctx, client, id, mod, j, list)
 	return nil
 }
 
@@ -316,7 +333,7 @@ func (m *Manager) Close() {
 	}
 }
 
-func (m *Manager) run(ctx context.Context, client *hfhub.Client, id string, j *job, list []Model) {
+func (m *Manager) run(ctx context.Context, client *hfhub.Client, id string, target Model, j *job, list []Model) {
 	fetch := func(mod Model) error {
 		err := client.Download(ctx, mod.Entry(""), func(p hfhub.Progress) {
 			m.mu.Lock()
@@ -340,7 +357,7 @@ func (m *Manager) run(ctx context.Context, client *hfhub.Client, id string, j *j
 	// A model it needs that another job was installing: that job may end
 	// without it (cancelled, failed). Wait for it, then fetch what is
 	// still missing, so that a speech model never installs without it.
-	for _, need := range list[len(list)-1].Needs {
+	for _, need := range target.Needs {
 		n, ok := m.Lookup(need)
 		m.mu.Lock()
 		other := m.busy[need]

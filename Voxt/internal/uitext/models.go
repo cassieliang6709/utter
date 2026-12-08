@@ -61,6 +61,10 @@ func ModelErrorTextFor(translator *i18n.Translator, err error) (msg, more string
 	}
 	more = err.Error()
 	if errors.Is(err, local.ErrNotInstalled) {
+		var ae *asr.Error
+		if errors.As(err, &ae) {
+			return translator.T("The speech model files are missing. Download it again in Settings → Speech models."), more
+		}
 		return translator.T("The model is not installed."), more
 	}
 	if errors.Is(err, local.ErrNoRuntime) {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sgl-project/sglang-omni/Voxt/internal/asr"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/vad"
 )
 
@@ -44,7 +45,7 @@ func NewASR(rt *Runtime, modelID, modelDir string) (*ASR, error) {
 
 func checkDir(dir string) error {
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
-		return &asr.Error{Kind: asr.KindConfig, Provider: Provider, Detail: "the model's folder is missing: " + dir, Err: err}
+		return &asr.Error{Kind: asr.KindConfig, Provider: Provider, Detail: "the model's folder is missing: " + dir, Err: fmt.Errorf("%w: %s", local.ErrNotInstalled, dir)}
 	}
 	return nil
 }

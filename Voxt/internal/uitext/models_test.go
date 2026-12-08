@@ -1,9 +1,11 @@
 package uitext
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/sgl-project/sglang-omni/Voxt/internal/asr"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/i18n"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/llm"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
@@ -21,6 +23,12 @@ func TestModelErrorTextForTranslator(t *testing.T) {
 	msg, more := ModelErrorTextFor(translator, local.ErrNotInstalled)
 	if msg != translator.T("The model is not installed.") || more != local.ErrNotInstalled.Error() {
 		t.Fatalf("translator error text: %q, %q", msg, more)
+	}
+	speechErr := &asr.Error{Kind: asr.KindConfig, Provider: "omni", Detail: "no model directory", Err: fmt.Errorf("%w: gone", local.ErrNotInstalled)}
+	msg, _ = ModelErrorTextFor(translator, speechErr)
+	want := translator.T("The speech model files are missing. Download it again in Settings → Speech models.")
+	if msg != want {
+		t.Fatalf("missing speech model text = %q, want %q", msg, want)
 	}
 }
 
