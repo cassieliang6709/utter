@@ -122,7 +122,11 @@ func Open(opt Options) *Manager {
 }
 
 func (m *Manager) newClient(n Network) *hfhub.Client {
-	return hfhub.New(hfhub.Options{Store: m.store, Endpoints: n.Endpoints, HTTPClient: n.Client,
+	hc := n.Client
+	if hc == nil {
+		hc = NewHTTPClient(http.ProxyFromEnvironment)
+	}
+	return hfhub.New(hfhub.Options{Store: m.store, Endpoints: n.Endpoints, HTTPClient: withStallTimeout(hc, downloadStallTimeout),
 		ReserveBytes: m.opt.ReserveBytes, UserAgent: "VoxtNew"})
 }
 
