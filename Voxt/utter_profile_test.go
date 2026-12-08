@@ -9,9 +9,13 @@ import (
 	"testing"
 
 	"github.com/sgl-project/sglang-omni/Voxt/internal/actnow"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/helper"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/helper/proto"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/i18n"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/models"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/settings"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/store"
 )
 
 func TestUtterProfileSidebarStreamlined(t *testing.T) {
@@ -154,5 +158,33 @@ func TestUtterProfileStandaloneStorage(t *testing.T) {
 	wantPolish := filepath.Join(wantHub, "polish", polishModelFile)
 	if got := a.polishModelPath(); got != wantPolish {
 		t.Fatalf("polishModelPath() = %q, want %q", got, wantPolish)
+	}
+}
+
+// TestUtterProfileNoSystemDictationFallback verifies that Utter does not
+// silently fall back to macOS System dictation (asr.system) when the local
+// speech model is missing and the helper advertises speech.recognize.
+func TestUtterProfileNoSystemDictationFallback(t *testing.T) {
+	a, _, _ := newTestApp(t)
+	a.helperChanged(helper.Status{
+		State: helper.Ready,
+		Hello: &proto.HelloResult{Methods: []string{proto.MethodSpeechRecognize}},
+	})
+	if got := a.installed(local.ASR); len(got) != 0 {
+		t.Fatalf("installed(ASR) = %+v, want empty in Utter without local speech model", got)
+	}
+	blocker := a.sessionBlocker(store.KindTranscribe)
+	if blocker == nil {
+		t.Fatal("sessionBlocker(Transcribe) = nil, want missing speech model notice")
+	}
+	if blocker.action != actionModels {
+		t.Fatalf("sessionBlocker.action = %q, want %q", blocker.action, actionModels)
+	}
+	if blocker.text != "No speech model is installed." {
+		t.Fatalf("sessionBlocker.text = %q, want %q", blocker.text, "No speech model is installed.")
+	}
+	code := a.problemCode[problemModels]
+	if code != "both" && code != "asr" {
+		t.Fatalf("problemCode[problemModels] = %q, want \"both\" or \"asr\"", code)
 	}
 }

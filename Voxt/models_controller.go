@@ -67,7 +67,11 @@ func (a *app) openModels() {
 		base := newLocalServices(a)
 		a.localLib, _ = base.(*local.Library)
 		a.dictation = dictation.NewServices(base, uitext.ModelName)
-		a.local = a.withRemote(a.dictation) // remote_link.go
+		if utterLockedUI {
+			a.local = a.withRemote(base) // remote_link.go: no System dictation fallback in Utter
+		} else {
+			a.local = a.withRemote(a.dictation) // remote_link.go
+		}
 	}
 	a.readModelStatus()
 	a.checkModels() // shell_notices.go

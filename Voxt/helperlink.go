@@ -100,11 +100,13 @@ func (a *app) helperChanged(st helper.Status) {
 	was, couldHear := a.hstatus.State, a.hstatus.Has(proto.MethodSpeechRecognize)
 	a.hstatus = st
 	if canHear := st.Has(proto.MethodSpeechRecognize); canHear != couldHear {
-		var h dictation.Caller
-		if canHear {
-			h = a.host.sup
+		if !utterLockedUI {
+			var h dictation.Caller
+			if canHear {
+				h = a.host.sup
+			}
+			a.dictation.SetHelper(h)
 		}
-		a.dictation.SetHelper(h)
 		a.checkModels() // shell_notices.go: System dictation came or went
 	}
 	a.muteHelperChanged(was, st) // mute_link.go: a new helper undoes an earlier one's mutes first
