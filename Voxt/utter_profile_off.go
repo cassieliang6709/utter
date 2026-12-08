@@ -8,4 +8,5 @@ const (
 	utterRepoURL       = "https://github.com/sgl-project/sglang-omni"
 	utterURLScheme     = "voxtnew"
 	utterModelsDirName = "Voxt Models"
+	utterFileSlug      = "voxtnew"
 )

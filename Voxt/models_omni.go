@@ -180,7 +180,7 @@ func (a *app) omniFolder(id, dir string) (string, error) {
 			links[f.Name()] = filepath.Join(d, f.Name())
 		}
 	}
-	out := filepath.Join(cmp.Or(a.omniCache, filepath.Join(os.TempDir(), "voxtnew-omni")), id)
+	out := filepath.Join(cmp.Or(a.omniCache, filepath.Join(os.TempDir(), utterFileSlug+"-omni")), id)
 	have, _ := os.ReadDir(out)
 	same := len(have) == len(links)
 	for _, f := range have {

@@ -3,20 +3,25 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/sgl-project/sglang-omni/Voxt/internal/actnow"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/core"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/datadir"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/helper"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/helper/proto"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/historyapi"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/i18n"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/local"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/logs"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/models"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/settings"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/store"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/store/sqlitestore"
 )
 
 func TestUtterProfileSidebarStreamlined(t *testing.T) {
@@ -224,5 +229,52 @@ func TestUtterProfileNetworkAndSetupGuideVisible(t *testing.T) {
 	wantSuffix := filepath.Join("Utter", historyapi.SocketName)
 	if got := historySocketPath(); len(got) < len(wantSuffix) || got[len(got)-len(wantSuffix):] != wantSuffix {
 		t.Fatalf("historySocketPath() = %q, want suffix %q", got, wantSuffix)
+	}
+}
+
+// TestUtterProfileFileNames verifies that Utter builds write utter.db,
+// utter.log, utter.db.before-import, and utter-dictionary.* instead of
+// voxtnew.* filenames.
+func TestUtterProfileFileNames(t *testing.T) {
+	if sqlitestore.FileName != "utter.db" {
+		t.Fatalf("sqlitestore.FileName = %q, want utter.db", sqlitestore.FileName)
+	}
+	if datadir.BeforeImport != "utter.db.before-import" {
+		t.Fatalf("datadir.BeforeImport = %q, want utter.db.before-import", datadir.BeforeImport)
+	}
+	if logs.FileName != "utter.log" {
+		t.Fatalf("logs.FileName = %q, want utter.log", logs.FileName)
+	}
+	if utterFileSlug != "utter" {
+		t.Fatalf("utterFileSlug = %q, want utter", utterFileSlug)
+	}
+
+	dbDir := t.TempDir()
+	st, err := sqlitestore.Open(context.Background(), dbDir)
+	if err != nil {
+		t.Fatalf("sqlitestore.Open: %v", err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatalf("sqlitestore.Close: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dbDir, "utter.db")); err != nil {
+		t.Fatalf("expected utter.db in store dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dbDir, "voxtnew.db")); err == nil {
+		t.Fatal("unexpected voxtnew.db created in Utter build")
+	}
+
+	logDir := t.TempDir()
+	ring := logs.New(logs.Options{Dir: logDir})
+	ring.Append(core.LogEntry{Level: core.SeverityInfo, Source: "app", Message: "utter log check"})
+	ring.Close()
+	if got, want := ring.Path(), filepath.Join(logDir, "utter.log"); got != want {
+		t.Fatalf("ring.Path() = %q, want %q", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(logDir, "utter.log")); err != nil {
+		t.Fatalf("expected utter.log in log dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(logDir, "voxtnew.log")); err == nil {
+		t.Fatal("unexpected voxtnew.log created in Utter build")
 	}
 }

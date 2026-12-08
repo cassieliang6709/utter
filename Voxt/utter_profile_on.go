@@ -13,4 +13,5 @@ const (
 	utterRepoURL       = "https://github.com/cassieliang6709/utter"
 	utterURLScheme     = "utter"
 	utterModelsDirName = "Utter Models"
+	utterFileSlug      = "utter"
 )

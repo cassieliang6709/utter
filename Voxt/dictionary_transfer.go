@@ -36,7 +36,7 @@ var (
 )
 
 func (a *app) exportTerms(format string) {
-	name := "voxtnew-dictionary." + format
+	name := utterFileSlug + "-dictionary." + format
 	chooseExportFile(a, i18n.T("Export terms"), name, func(dst string) { a.exportFile(dst, format) })
 }
 

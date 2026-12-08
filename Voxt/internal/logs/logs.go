@@ -55,9 +55,6 @@ type Ring struct {
 
 var _ core.LogService = (*Ring)(nil)
 
-// FileName is the name of the current log file in Options.Dir.
-const FileName = "voxtnew.log"
-
 // New starts a Ring (and its file writer when Dir is set).
 func New(o Options) *Ring {
 	if o.Size <= 0 {

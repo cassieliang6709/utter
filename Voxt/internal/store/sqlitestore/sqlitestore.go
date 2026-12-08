@@ -42,9 +42,6 @@ import (
 // audioDir holds the recordings kept with history entries.
 const audioDir = "audio"
 
-// FileName is the database's name in the store directory.
-const FileName = "voxtnew.db"
-
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
