@@ -10,6 +10,8 @@ final class Recorder {
   private let lock = NSLock()
   private var samples: [Float] = []
   private var capturing = false
+  /// Receives each 16 kHz buffer while capturing (called on the tap thread).
+  private var onBuffer: ((AVAudioPCMBuffer) -> Void)?
   /// Built from the first buffer's format (the tap thread only).
   private var converter: AVAudioConverter?
   private(set) var isRunning = false
@@ -48,9 +50,11 @@ final class Recorder {
     isRunning = false
   }
 
-  func begin() {
+  /// Starts capturing; onBuffer also gets each 16 kHz buffer until end().
+  func begin(onBuffer: ((AVAudioPCMBuffer) -> Void)? = nil) {
     lock.lock()
     samples.removeAll(keepingCapacity: true)
+    self.onBuffer = onBuffer
     capturing = true
     lock.unlock()
   }
@@ -60,6 +64,7 @@ final class Recorder {
     lock.lock()
     defer { lock.unlock() }
     capturing = false
+    onBuffer = nil
     return samples
   }
 
@@ -89,7 +94,10 @@ final class Recorder {
     guard error == nil, let channel = out.floatChannelData?[0] else { return }
     let chunk = UnsafeBufferPointer(start: channel, count: Int(out.frameLength))
     lock.lock()
-    if capturing { samples.append(contentsOf: chunk) }
+    if capturing {
+      samples.append(contentsOf: chunk)
+      onBuffer?(out)
+    }
     lock.unlock()
   }
 }

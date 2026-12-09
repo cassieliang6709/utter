@@ -32,7 +32,24 @@ final class DictationController: ObservableObject {
   /// Shorter recordings are taps, not speech.
   private let minimumSamples = Int(Recorder.sampleRate * 0.3)
 
+  /// Recognition fed during the recording in progress.
+  private var live: LiveRecognition?
+
   var isRecording: Bool { phase == .recording }
+
+  /// Starts the recorder's capture with a live recognition attached.
+  private func beginCapture() {
+    live?.cancel()
+    let live = engine.startLive()
+    self.live = live
+    recorder.begin(onBuffer: live.map { live in { live.append($0) } })
+  }
+
+  /// The samples and the live recognition of the capture that just ended.
+  private func endCapture() -> (samples: [Float], live: LiveRecognition?) {
+    defer { live = nil }
+    return (recorder.end(), live)
+  }
 
   func loadModels() async {
     let engine = self.engine
@@ -68,7 +85,7 @@ final class DictationController: ObservableObject {
       }
       do {
         try recorder.startEngine()
-        recorder.begin()
+        beginCapture()
         errorMessage = nil
         phase = .recording
       } catch {
@@ -80,10 +97,10 @@ final class DictationController: ObservableObject {
   func pressEnded() {
     if pressing && phase != .recording { releasedEarly = true }
     guard phase == .recording, !keyboardRecording else { return }
-    let samples = recorder.end()
+    let capture = endCapture()
     if !keyboardSessionOpen { recorder.stopEngine() }
     Task {
-      guard let result = await transcribe(samples, releasedAt: Date()) else { return }
+      guard let result = await transcribe(capture, releasedAt: Date()) else { return }
       text += (text.isEmpty || text.hasSuffix("\n") ? "" : "\n") + result
     }
   }
@@ -149,7 +166,7 @@ final class DictationController: ObservableObject {
 
   private func keyboardStart() {
     guard phase == .ready else { return }
-    recorder.begin()
+    beginCapture()
     phase = .recording
     keyboardRecording = true
     extendSession()
@@ -163,10 +180,10 @@ final class DictationController: ObservableObject {
     }
     let released = Date()
     keyboardRecording = false
-    let samples = recorder.end()
+    let capture = endCapture()
     publish(.transcribing)
     Task {
-      let result = await transcribe(samples, releasedAt: released)
+      let result = await transcribe(capture, releasedAt: released)
       sequence += 1
       publish(result == nil ? .failed : .done, text: result ?? "")
     }
@@ -184,8 +201,12 @@ final class DictationController: ObservableObject {
 
   /// Speech then clean-up; logs release-to-text latency and memory. Nil when
   /// nothing was heard or recognition failed.
-  private func transcribe(_ samples: [Float], releasedAt: Date) async -> String? {
+  private func transcribe(
+    _ capture: (samples: [Float], live: LiveRecognition?), releasedAt: Date
+  ) async -> String? {
+    let samples = capture.samples
     guard samples.count >= minimumSamples else {
+      capture.live?.cancel()
       phase = .ready
       return nil
     }
@@ -193,7 +214,8 @@ final class DictationController: ObservableObject {
     defer { phase = .ready }
     let engine = self.engine
     do {
-      let t = try await Task.detached { try await engine.run(samples: samples) }.value
+      let live = capture.live
+      let t = try await Task.detached { try await engine.run(samples: samples, live: live) }.value
       let total = Date().timeIntervalSince(releasedAt) * 1000
       recognisedText = t.recognisedText
       metrics.append(

@@ -37,12 +37,22 @@ final class DictationEngine {
         Date().timeIntervalSince(start) * 1000, Memory.footprintMB()))
   }
 
-  /// 16 kHz mono samples → recognised text → cleaned-up text.
-  func run(samples: [Float]) async throws -> Result {
+  /// Starts recognising while the user speaks; nil until the models load.
+  func startLive() -> LiveRecognition? {
+    speech.map(LiveRecognition.init)
+  }
+
+  /// 16 kHz mono samples → recognised text → cleaned-up text. With a live
+  /// recognition only its tail is left to wait for; the samples are the
+  /// fallback when it fails or hears nothing.
+  func run(samples: [Float], live: LiveRecognition? = nil) async throws -> Result {
     guard let speech, let polish else { throw UtterEngine.Failure.core("Models are not loaded") }
     var result = Result()
     let start = Date()
-    result.recognisedText = try await speech.transcribe(samples: samples)
+    if let live { result.recognisedText = (try? await live.finish()) ?? "" }
+    if result.recognisedText.isEmpty {
+      result.recognisedText = try await speech.transcribe(samples: samples)
+    }
     result.speechMilliseconds = Date().timeIntervalSince(start) * 1000
     guard !result.recognisedText.isEmpty else { return result }
     let polished = try polish.run(result.recognisedText)
@@ -115,6 +125,23 @@ final class AppleSpeech {
     return try await text.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  /// The text of 16 kHz mono buffers as they arrive, until the stream ends.
+  func recognise(_ buffers: AsyncStream<AVAudioPCMBuffer>) async throws -> String {
+    let (module, collect) = makeModule()
+    guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module])
+    else { throw UtterEngine.Failure.core("No audio format for speech recognition") }
+    let converter = BufferConverter(to: format)
+    let inputs = buffers.compactMap { converter.convert($0).map { AnalyzerInput(buffer: $0) } }
+    let analyzer = SpeechAnalyzer(modules: [module])
+    async let text = collect()
+    if let last = try await analyzer.analyzeSequence(inputs) {
+      try await analyzer.finalizeAndFinish(through: last)
+    } else {
+      await analyzer.cancelAndFinishNow()
+    }
+    return try await text.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
   /// 16 kHz mono samples, through a temporary WAV file.
   func transcribe(samples: [Float]) async throws -> String {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("dictation.wav")
@@ -130,6 +157,63 @@ final class AppleSpeech {
     }
     defer { try? FileManager.default.removeItem(at: url) }
     return try await transcribe(url)
+  }
+}
+
+/// A recognition fed while the user speaks. append is safe from the audio
+/// thread; finish ends the input and waits for the text.
+final class LiveRecognition: @unchecked Sendable {
+  private let input: AsyncStream<AVAudioPCMBuffer>.Continuation
+  private let job: Task<String, Error>
+
+  init(speech: AppleSpeech) {
+    let (stream, input) = AsyncStream.makeStream(of: AVAudioPCMBuffer.self)
+    self.input = input
+    job = Task { try await speech.recognise(stream) }
+  }
+
+  func append(_ buffer: AVAudioPCMBuffer) { input.yield(buffer) }
+
+  func finish() async throws -> String {
+    input.finish()
+    return try await job.value
+  }
+
+  func cancel() {
+    input.finish()
+    job.cancel()
+  }
+}
+
+/// Converts buffers to one format, keeping the converter between calls (the
+/// analyzer reads its input sequence in order, from one task).
+private final class BufferConverter: @unchecked Sendable {
+  private let format: AVAudioFormat
+  private var converter: AVAudioConverter?
+
+  init(to format: AVAudioFormat) { self.format = format }
+
+  func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+    if buffer.format == format { return buffer }
+    if converter?.inputFormat != buffer.format {
+      converter = AVAudioConverter(from: buffer.format, to: format)
+    }
+    guard let converter else { return nil }
+    let ratio = format.sampleRate / buffer.format.sampleRate
+    let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 16
+    guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
+    var fed = false
+    var error: NSError?
+    converter.convert(to: out, error: &error) { _, status in
+      if fed {
+        status.pointee = .noDataNow
+        return nil
+      }
+      fed = true
+      status.pointee = .haveData
+      return buffer
+    }
+    return error == nil ? out : nil
   }
 }
 

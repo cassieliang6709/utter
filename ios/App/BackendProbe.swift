@@ -58,6 +58,34 @@ enum BackendProbe {
           ])
         }
       }
+      for wav in wavs {
+        let samples = try SelfTest.readSamples(wav)
+        let live = LiveRecognition(speech: speech)
+        let format = AVAudioFormat(
+          commonFormat: .pcmFormatFloat32, sampleRate: Recorder.sampleRate, channels: 1,
+          interleaved: false)!
+        let chunkSamples = Int(Recorder.sampleRate / 10)
+        for offset in stride(from: 0, to: samples.count, by: chunkSamples) {
+          let count = min(chunkSamples, samples.count - offset)
+          let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))!
+          buffer.frameLength = AVAudioFrameCount(count)
+          samples.withUnsafeBufferPointer {
+            buffer.floatChannelData![0].update(from: $0.baseAddress! + offset, count: count)
+          }
+          live.append(buffer)
+          try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        let released = Date()
+        let recognised = try await live.finish()
+        let speechMilliseconds = Date().timeIntervalSince(released) * 1000
+        let polished = try cpuPolish.run(recognised)
+        log([
+          "stage": "live_run", "file": wav.lastPathComponent,
+          "release_to_text_ms": Int(Date().timeIntervalSince(released) * 1000),
+          "speech_tail_ms": Int(speechMilliseconds), "cpu_polish_ms": Int(polished.milliseconds),
+          "asr": recognised, "polished": polished.text,
+        ])
+      }
       if keepAlive != nil, let wav = wavs.last {
         let engine = UtterEngine.shared
         try engine.queue.sync { try engine.load() }
