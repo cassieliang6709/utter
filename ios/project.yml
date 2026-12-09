@@ -26,6 +26,8 @@ targets:
         buildPhase: resources
       - path: build/iphoneos/lib/mlx.metallib
         buildPhase: resources
+      - path: build/iphoneos/lib/default.metallib
+        buildPhase: resources
     dependencies:
       - target: UtterKeyboard
       - sdk: Metal.framework

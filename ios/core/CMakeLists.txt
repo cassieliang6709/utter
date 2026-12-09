@@ -78,9 +78,17 @@ set_source_files_properties(${native_src}/common/audio_chunks.cpp
   PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 
 # llama.cpp as voxt-polish/cpp/CMakeLists.txt builds it in: static, Metal with
-# its shaders embedded.
+# its shaders embedded. On iOS the shaders are compiled here into
+# default.metallib, which the app bundles: compiling the embedded source on
+# the phone at launch fails on the iPhone SE 3 (the Metal compiler service
+# drops the connection) and llama.cpp then crashes.
 set(GGML_METAL ON CACHE BOOL "" FORCE)
-set(GGML_METAL_EMBED_LIBRARY ON CACHE BOOL "" FORCE)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  set(GGML_METAL_EMBED_LIBRARY OFF CACHE BOOL "" FORCE)
+  set(GGML_METAL_TARGET_OS "ios" CACHE STRING "" FORCE)
+else()
+  set(GGML_METAL_EMBED_LIBRARY ON CACHE BOOL "" FORCE)
+endif()
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
@@ -102,6 +110,10 @@ add_library(utter_core STATIC src/utter_core.cpp)
 target_include_directories(utter_core PUBLIC include)
 target_link_libraries(utter_core PUBLIC utter_qwen3_asr utter_polish)
 target_compile_options(utter_core PRIVATE -Wall -Wextra)
+if(TARGET ggml-metal-lib)
+  # llama.cpp is EXCLUDE_FROM_ALL, so its ALL target needs pulling in.
+  add_dependencies(utter_core ggml-metal-lib)
+endif()
 
 if(UTTER_CORE_CLI)
   add_executable(utter_core_cli tools/utter_core_cli.cpp)

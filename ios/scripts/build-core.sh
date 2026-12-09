@@ -5,6 +5,7 @@
 #
 #   ios/build/<platform>/lib/libUtterCore.a   every static library, merged
 #   ios/build/<platform>/lib/mlx.metallib     MLX's kernels, beside the app binary
+#   ios/build/iphoneos/lib/default.metallib   llama.cpp's kernels, likewise
 #   ios/build/<platform>/bin/utter_core_cli   (macos only) the check CLI
 #
 #   scripts/build-core.sh             # iphoneos (default)
@@ -81,5 +82,11 @@ libs=("$OUT/core-build/libutter_core.a" "$OUT/mlx/lib/libmlx.a")
 while IFS= read -r a; do libs+=("$a"); done < <(find "$OUT/core-build" -name '*.a' ! -name libutter_core.a)
 libtool -static -o "$OUT/lib/libUtterCore.a" "${libs[@]}" 2>/dev/null
 cp -f "$OUT/mlx/lib/mlx.metallib" "$OUT/lib/mlx.metallib"
+if [[ $PLATFORM == iphoneos ]]; then
+  # llama.cpp's precompiled kernels (core/CMakeLists.txt): the app bundles them.
+  ggml_metallib="$(find "$OUT/core-build" -name default.metallib | head -1)"
+  [[ -n "$ggml_metallib" ]] || { echo "llama.cpp's default.metallib was not built" >&2; exit 1; }
+  cp -f "$ggml_metallib" "$OUT/lib/default.metallib"
+fi
 [[ $PLATFORM == macos ]] && cp -f "$OUT/core-build/utter_core_cli" "$OUT/bin/"
 echo "built $OUT/lib/libUtterCore.a ($(du -h "$OUT/lib/libUtterCore.a" | cut -f1)), metallib for $METAL_SDK"

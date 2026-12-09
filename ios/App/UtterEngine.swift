@@ -54,6 +54,23 @@ final class UtterEngine {
       String(
         format: "Polish loaded in %.0f ms, footprint %.1f MB",
         Date().timeIntervalSince(t) * 1000, Memory.footprintMB()))
+    t = Date()
+    try warmUp()
+    loadLog.append(
+      String(format: "Warmed up in %.0f ms", Date().timeIntervalSince(t) * 1000))
+  }
+
+  /// Runs each engine once so the first dictation does not pay for building
+  /// the GPU pipelines (3.1 s instead of 1.0 s of ASR on the iPhone SE 3).
+  private func warmUp() throws {
+    let silence = [Float](repeating: 0, count: Int(Recorder.sampleRate))
+    _ = try run(samples: silence, polishText: false)
+    var err = [CChar](repeating: 0, count: 512)
+    var stats = utter_polish_stats()
+    guard let out = utter_polish_run(polish, "嗯，那个我们明天开会。", &stats, &err, err.count) else {
+      throw Failure.core("Polish warm-up: " + String(cString: err))
+    }
+    utter_free(out)
   }
 
   /// 16 kHz mono samples → recognised text → cleaned-up text.
