@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Utter iPhone 草图</title>
+<style>
+  :root { --bg:#FAF8F5; --surface:#fff; --ink:#181715; --ink2:#6B655D; --line:#E6E0D6; --accent:#C84B31; --rec:#9F2F1A; }
+  body { margin:0; padding:32px; background:#EDE8E1; font:15px -apple-system, "PingFang SC", sans-serif; color:var(--ink); display:flex; gap:40px; flex-wrap:wrap; }
+  .phone { width:375px; height:667px; background:var(--bg); border-radius:28px; box-shadow:0 8px 30px rgba(0,0,0,.12); display:flex; flex-direction:column; overflow:hidden; position:relative; }
+  .bar { height:20px; }
+  h1 { font-size:28px; font-weight:600; margin:24px 20px 12px; }
+  .text { flex:1; margin:0 20px; background:var(--surface); border-radius:14px; padding:16px; line-height:1.6; font-size:17px; }
+  .raw { color:var(--ink2); font-size:13px; margin-top:12px; }
+  .copy { margin:10px 20px 0; color:var(--accent); font-weight:600; font-size:15px; }
+  .row { margin:16px 20px 0; display:flex; justify-content:space-between; align-items:center; background:var(--surface); border-radius:12px; padding:12px 16px; }
+  .row small { color:var(--ink2); margin-left:8px; }
+  .switch { width:46px; height:28px; border-radius:14px; background:var(--accent); position:relative; }
+  .switch::after { content:""; position:absolute; right:3px; top:3px; width:22px; height:22px; border-radius:50%; background:#fff; }
+  .perf { margin:12px 20px 0; color:var(--ink2); font-size:13px; }
+  .talk { margin:16px 20px 24px; height:64px; border-radius:32px; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:600; }
+  .host { flex:1; padding:20px; color:var(--ink2); }
+  .kb { background:#D5D1CB; padding:8px 6px 6px; display:flex; flex-direction:column; gap:8px; }
+  .big { height:150px; border-radius:12px; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:600; }
+  .big.rec { background:var(--rec); }
+  .keys { display:flex; gap:6px; }
+  .key { flex:1; height:44px; border-radius:8px; background:var(--surface); display:flex; align-items:center; justify-content:center; box-shadow:0 1px 0 rgba(0,0,0,.25); font-size:15px; }
+  .key.space { flex:3; }
+  .cap { width:100%; text-align:center; font-size:13px; color:var(--ink2); margin-top:8px; }
+</style>
+<div>
+  <div class="phone">
+    <div class="bar"></div>
+    <h1>Utter</h1>
+    <div class="text">我想说一下这个项目的进度：我们现在已经把识别引擎跑通了，下一步要把键盘接上去，大概下周可以给大家看一个版本。
+      <div class="raw">嗯我想说一下这个项目的进度就是我们现在已经把识别引擎跑通了，然后下一步呢……</div></div>
+    <div class="copy">复制</div>
+    <div class="row"><span>键盘听写<small>还剩 4 分钟</small></span><span class="switch"></span></div>
+    <div class="perf">› 性能</div>
+    <div class="talk">按住说话</div>
+  </div>
+  <div class="cap">App：文字区占满屏，主按钮在拇指位置</div>
+</div>
+<div>
+  <div class="phone">
+    <div class="bar"></div>
+    <div class="host">（任意 App 的输入框）</div>
+    <div class="kb">
+      <div class="big">按住说话</div>
+      <div class="keys"><div class="key">🌐</div><div class="key space">空格</div><div class="key">⌫</div><div class="key">换行</div></div>
+    </div>
+  </div>
+  <div class="cap">键盘：一个大键 + 一排常用键</div>
+</div>
+<div>
+  <div class="phone">
+    <div class="bar"></div>
+    <div class="host">（任意 App 的输入框）</div>
+    <div class="kb">
+      <div class="big rec">松开结束</div>
+      <div class="keys"><div class="key">🌐</div><div class="key space">空格</div><div class="key">⌫</div><div class="key">换行</div></div>
+    </div>
+  </div>
+  <div class="cap">按住时：深一档的颜色</div>
+</div>
+</html>

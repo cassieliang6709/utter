@@ -27,13 +27,13 @@ final class DictationEngine {
     speech = try await AppleSpeech()
     loadLog.append(
       String(
-        format: "%@ ready in %.0f ms", speech!.moduleName, Date().timeIntervalSince(start) * 1000))
+        format: "%@ 就绪 %.0f ms", speech!.moduleName, Date().timeIntervalSince(start) * 1000))
     start = Date()
     polish = try CPUPolish()
     _ = try polish!.run("嗯，那个我们明天开会。")
     loadLog.append(
       String(
-        format: "Clean-up loaded and warmed up in %.0f ms, footprint %.0f MB",
+        format: "润色模型加载并预热 %.0f ms，内存 %.0f MB",
         Date().timeIntervalSince(start) * 1000, Memory.footprintMB()))
   }
 

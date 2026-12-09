@@ -6,12 +6,18 @@ import SwiftUI
 /// notifications pick out the audio to transcribe.
 @MainActor
 final class DictationController: ObservableObject {
-  @Published var status = "Loading models…"
-  @Published var asrText = ""
-  @Published var polishedText = ""
+  enum Phase { case loading, ready, recording, transcribing }
+
+  @Published var phase = Phase.loading
+  @Published var errorMessage: String?
+  /// The in-app notepad: dictations are appended, and the keyboard can be tried here.
+  @Published var text = ""
+  @Published var recognisedText = ""
   @Published var metrics: [String] = []
-  @Published var isRecording = false
   @Published var keyboardSessionOpen = false
+  @Published var sessionSecondsLeft = 0
+  /// The keyboard opened the app; the user goes back with the status bar's back link.
+  @Published var openedFromKeyboard = false
 
   private let engine = DictationEngine.shared
   private let recorder = Recorder()
@@ -23,16 +29,20 @@ final class DictationController: ObservableObject {
   private let sessionLength: TimeInterval = 300
   /// The keyboard asked for a session before the models had loaded.
   private var keyboardSessionRequested = false
+  /// Shorter recordings are taps, not speech.
+  private let minimumSamples = Int(Recorder.sampleRate * 0.3)
+
+  var isRecording: Bool { phase == .recording }
 
   func loadModels() async {
     let engine = self.engine
     do {
       try await Task.detached { try await engine.load() }.value
       metrics = engine.loadLog
-      status = "Ready"
+      phase = .ready
       if keyboardSessionRequested { openKeyboardSession() }
     } catch {
-      status = "Load failed: \(error.localizedDescription)"
+      errorMessage = "模型加载失败：\(error.localizedDescription)"
     }
   }
 
@@ -44,7 +54,7 @@ final class DictationController: ObservableObject {
   private var releasedEarly = false
 
   func pressBegan() {
-    guard engine.isLoaded, !pressing, !isRecording else { return }
+    guard phase == .ready, !pressing else { return }
     pressing = true
     releasedEarly = false
     Task {
@@ -53,44 +63,50 @@ final class DictationController: ObservableObject {
         if releasedEarly { pressEnded() }
       }
       guard await recorder.requestPermission() else {
-        status = "Microphone permission denied"
+        errorMessage = "没有麦克风权限，请在设置里打开"
         return
       }
       do {
         try recorder.startEngine()
         recorder.begin()
-        isRecording = true
-        status = "Listening…"
+        errorMessage = nil
+        phase = .recording
       } catch {
-        status = "Recorder: \(error.localizedDescription)"
+        errorMessage = "录音失败：\(error.localizedDescription)"
       }
     }
   }
 
   func pressEnded() {
-    if pressing && !isRecording { releasedEarly = true }
-    guard isRecording, !keyboardRecording else { return }
-    isRecording = false
+    if pressing && phase != .recording { releasedEarly = true }
+    guard phase == .recording, !keyboardRecording else { return }
     let samples = recorder.end()
     if !keyboardSessionOpen { recorder.stopEngine() }
-    Task { _ = await transcribe(samples, releasedAt: Date()) }
+    Task {
+      guard let result = await transcribe(samples, releasedAt: Date()) else { return }
+      text += (text.isEmpty || text.hasSuffix("\n") ? "" : "\n") + result
+    }
   }
 
   // MARK: Keyboard session
 
-  func openKeyboardSession() {
+  func openKeyboardSession(fromKeyboard: Bool = false) {
+    if fromKeyboard { openedFromKeyboard = true }
     guard engine.isLoaded else {
       keyboardSessionRequested = true
       return
     }
     keyboardSessionRequested = false
     Task {
-      guard await recorder.requestPermission() else { return }
-      do { try recorder.startEngine() } catch {
-        status = "Recorder: \(error.localizedDescription)"
+      guard await recorder.requestPermission() else {
+        errorMessage = "没有麦克风权限，请在设置里打开"
         return
       }
-      sessionEnds = Date().addingTimeInterval(sessionLength)
+      do { try recorder.startEngine() } catch {
+        errorMessage = "录音失败：\(error.localizedDescription)"
+        return
+      }
+      extendSession()
       guard !keyboardSessionOpen else { return }
       keyboardSessionOpen = true
       observers = [
@@ -108,41 +124,51 @@ final class DictationController: ObservableObject {
     heartbeat?.invalidate()
     observers = []
     keyboardSessionOpen = false
-    if !isRecording { recorder.stopEngine() }
+    openedFromKeyboard = false
+    sessionSecondsLeft = 0
+    if phase != .recording { recorder.stopEngine() }
     publish(.idle, heartbeat: .distantPast)
   }
 
+  private func extendSession() {
+    sessionEnds = Date().addingTimeInterval(sessionLength)
+    sessionSecondsLeft = Int(sessionLength)
+  }
+
   private func beat() {
-    if Date() > sessionEnds && !isRecording {
+    sessionSecondsLeft = max(0, Int(sessionEnds.timeIntervalSinceNow))
+    if sessionSecondsLeft == 0 && phase != .recording {
       closeKeyboardSession()
       return
     }
-    let phase = DictationChannel.read()?.phase ?? .idle
-    publish(phase)
+    publish(DictationChannel.read()?.phase ?? .idle)
   }
 
   /// Whether the recording in progress is the keyboard's.
   private var keyboardRecording = false
 
   private func keyboardStart() {
+    guard phase == .ready else { return }
     recorder.begin()
-    isRecording = true
+    phase = .recording
     keyboardRecording = true
-    sessionEnds = Date().addingTimeInterval(sessionLength)
+    extendSession()
     publish(.recording)
   }
 
   private func keyboardStop() {
-    guard isRecording else { return }
+    guard phase == .recording, keyboardRecording else {
+      publish(.failed)
+      return
+    }
     let released = Date()
-    isRecording = false
     keyboardRecording = false
     let samples = recorder.end()
     publish(.transcribing)
     Task {
-      let text = await transcribe(samples, releasedAt: released)
+      let result = await transcribe(samples, releasedAt: released)
       sequence += 1
-      publish(text == nil ? .failed : .done, text: text ?? "")
+      publish(result == nil ? .failed : .done, text: result ?? "")
     }
   }
 
@@ -156,24 +182,28 @@ final class DictationController: ObservableObject {
 
   // MARK: Recognition
 
-  /// Runs ASR then clean-up; logs release-to-text latency and memory.
-  func transcribe(_ samples: [Float], releasedAt: Date) async -> String? {
-    status = "Transcribing…"
+  /// Speech then clean-up; logs release-to-text latency and memory. Nil when
+  /// nothing was heard or recognition failed.
+  private func transcribe(_ samples: [Float], releasedAt: Date) async -> String? {
+    guard samples.count >= minimumSamples else {
+      phase = .ready
+      return nil
+    }
+    phase = .transcribing
+    defer { phase = .ready }
     let engine = self.engine
     do {
       let t = try await Task.detached { try await engine.run(samples: samples) }.value
       let total = Date().timeIntervalSince(releasedAt) * 1000
-      asrText = t.recognisedText
-      polishedText = t.polishedText
+      recognisedText = t.recognisedText
       metrics.append(
         String(
-          format: "audio %.1fs · release→text %.0f ms (speech %.0f, clean-up %.0f) · %.0f MB",
+          format: "%.1f 秒录音 · 松开到出字 %.0f ms（识别 %.0f，润色 %.0f）· %.0f MB",
           Double(samples.count) / Recorder.sampleRate, total, t.speechMilliseconds,
           t.polishMilliseconds, Memory.footprintMB()))
-      status = "Ready"
-      return t.polishedText
+      return t.polishedText.isEmpty ? nil : t.polishedText
     } catch {
-      status = "Failed: \(error.localizedDescription)"
+      errorMessage = "识别失败：\(error.localizedDescription)"
       return nil
     }
   }

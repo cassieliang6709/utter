@@ -45,6 +45,16 @@ enum DictationChannel {
     post(changed)
   }
 
+  /// Written by the keyboard once it runs with Full Access (without it the
+  /// App Group is out of reach), so the app knows setup is done.
+  static func markKeyboardReady() {
+    UserDefaults(suiteName: appGroup)?.set(true, forKey: "keyboardReady")
+  }
+
+  static var isKeyboardReady: Bool {
+    UserDefaults(suiteName: appGroup)?.bool(forKey: "keyboardReady") ?? false
+  }
+
   static func isAppListening(_ state: State?) -> Bool {
     guard let state else { return false }
     return Date().timeIntervalSince(state.heartbeat) < heartbeatTimeout
