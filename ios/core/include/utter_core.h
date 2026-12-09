@@ -57,12 +57,21 @@ utter_polish *utter_polish_create(const char *model_path,
                                   const char *system_prompt_path,
                                   const char *dict_path, char *err,
                                   size_t err_size);
-// gpu = 0 keeps every layer on the CPU (iOS refuses GPU work from an app in
-// the background).
-utter_polish *utter_polish_create_on(const char *model_path,
-                                     const char *system_prompt_path,
-                                     const char *dict_path, int gpu, char *err,
-                                     size_t err_size);
+typedef struct {
+  // 0 keeps every layer on the CPU (iOS refuses GPU work from an app in the
+  // background).
+  int32_t gpu;
+  // CPU threads; 0 for the engine's default.
+  int32_t cpu_threads;
+  // n-gram speculative decoding with 6 draft tokens.
+  int32_t speculative;
+} utter_polish_options;
+
+utter_polish *utter_polish_create_with(const char *model_path,
+                                       const char *system_prompt_path,
+                                       const char *dict_path,
+                                       const utter_polish_options *options,
+                                       char *err, size_t err_size);
 char *utter_polish_run(utter_polish *polish, const char *text,
                        utter_polish_stats *stats, char *err, size_t err_size);
 void utter_polish_destroy(utter_polish *polish);

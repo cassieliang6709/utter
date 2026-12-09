@@ -17,7 +17,7 @@ import UIKit
 enum BackendProbe {
   static var mode: String? {
     ProcessInfo.processInfo.arguments.first {
-      $0 == "-probe-foreground" || $0 == "-probe-background"
+      $0 == "-probe-foreground" || $0 == "-probe-background" || $0 == "-probe-threads"
     }
   }
 
@@ -26,6 +26,26 @@ enum BackendProbe {
     do {
       let speech = try await AppleSpeech()
       log(["stage": "speech_ready", "module": speech.moduleName])
+      if mode == "-probe-threads" {
+        let texts = try await SelfTest.bundledWAVs().asyncMap { try await speech.transcribe($0) }
+        for (threads, speculative): (Int32, Bool) in [(2, true), (3, true), (2, false), (3, false), (4, false)] {
+          let polish = try CPUPolish(threads: threads, speculative: speculative)
+          for (i, text) in texts.enumerated() {
+            for run in 0..<3 {
+              let r = try polish.runWithStats(text)
+              log([
+                "stage": "threads_run", "threads": threads, "speculative": speculative,
+                "text": i, "run": run,
+                "total_ms": Int(r.stats.total_ms), "prefill_ms": Int(r.stats.prefill_ms),
+                "decode_ms": Int(r.stats.decode_ms), "prompt_tokens": r.stats.prompt_tokens,
+                "generated_tokens": r.stats.generated_tokens,
+              ])
+            }
+          }
+        }
+        log(["stage": "done"])
+        return
+      }
       let cpuPolish = try CPUPolish()
       log(["stage": "cpu_polish_loaded"])
       let wavs = SelfTest.bundledWAVs()
@@ -125,5 +145,13 @@ private final class SilentAudio {
     try engine.start()
     player.scheduleBuffer(buffer, at: nil, options: .loops)
     player.play()
+  }
+}
+
+extension Array {
+  fileprivate func asyncMap<T>(_ transform: (Element) async throws -> T) async rethrows -> [T] {
+    var results: [T] = []
+    for element in self { results.append(try await transform(element)) }
+    return results
   }
 }

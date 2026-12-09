@@ -221,13 +221,19 @@ private final class BufferConverter: @unchecked Sendable {
 final class CPUPolish {
   private let handle: OpaquePointer
 
-  init() throws {
+  /// Three threads by default: fastest on the iPhone SE 3 (two performance
+  /// cores), measured against 2, 4 and 6 with -probe-threads.
+  init(threads: Int32 = 3, speculative: Bool = true) throws {
     let models = Bundle.main.bundleURL.appendingPathComponent("Models")
     var err = [CChar](repeating: 0, count: 512)
     guard
-      let h = utter_polish_create_on(
-        models.appendingPathComponent("qwen3-0.6b-polish-v8b-q8_0.gguf").path,
-        models.appendingPathComponent("system_prompt.txt").path, nil, 0, &err, err.count)
+      let h = withUnsafePointer(
+        to: utter_polish_options(gpu: 0, cpu_threads: threads, speculative: speculative ? 1 : 0),
+        {
+          utter_polish_create_with(
+            models.appendingPathComponent("qwen3-0.6b-polish-v8b-q8_0.gguf").path,
+            models.appendingPathComponent("system_prompt.txt").path, nil, $0, &err, err.count)
+        })
     else { throw UtterEngine.Failure.core("Clean-up: " + String(cString: err)) }
     handle = h
   }
@@ -235,14 +241,17 @@ final class CPUPolish {
   deinit { utter_polish_destroy(handle) }
 
   func run(_ text: String) throws -> (text: String, milliseconds: Double, draft: String) {
+    let r = try runWithStats(text)
+    return (r.text, r.stats.total_ms, "\(r.stats.draft_accepted)/\(r.stats.draft_proposed)")
+  }
+
+  func runWithStats(_ text: String) throws -> (text: String, stats: utter_polish_stats) {
     var err = [CChar](repeating: 0, count: 512)
     var stats = utter_polish_stats()
     guard let out = utter_polish_run(handle, text, &stats, &err, err.count) else {
       throw UtterEngine.Failure.core("Clean-up: " + String(cString: err))
     }
     defer { utter_free(out) }
-    return (
-      String(cString: out), stats.total_ms, "\(stats.draft_accepted)/\(stats.draft_proposed)"
-    )
+    return (String(cString: out), stats)
   }
 }

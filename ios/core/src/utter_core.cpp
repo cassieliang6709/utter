@@ -108,27 +108,27 @@ utter_polish *utter_polish_create(const char *model_path,
                                   const char *system_prompt_path,
                                   const char *dict_path, char *err,
                                   size_t err_size) {
-  return utter_polish_create_on(model_path, system_prompt_path, dict_path, 1,
-                                err, err_size);
+  const utter_polish_options options = {1, 0, 1};
+  return utter_polish_create_with(model_path, system_prompt_path, dict_path,
+                                  &options, err, err_size);
 }
 
-utter_polish *utter_polish_create_on(const char *model_path,
-                                     const char *system_prompt_path,
-                                     const char *dict_path, int gpu, char *err,
-                                     size_t err_size) {
+utter_polish *utter_polish_create_with(const char *model_path,
+                                       const char *system_prompt_path,
+                                       const char *dict_path,
+                                       const utter_polish_options *options,
+                                       char *err, size_t err_size) {
   try {
     voxt::EngineConfig cfg;
-    if (!gpu) {
-      // The SE 3 has two performance cores; more threads (the default 4 and
-      // 8) wait on the efficiency cores.
-      cfg.n_gpu_layers = 0;
-      cfg.n_threads = 2;
-      cfg.n_threads_batch = 2;
+    if (!options->gpu) cfg.n_gpu_layers = 0;
+    if (options->cpu_threads > 0) {
+      cfg.n_threads = options->cpu_threads;
+      cfg.n_threads_batch = options->cpu_threads;
     }
     cfg.model_path = model_path;
     cfg.system_prompt = ReadPrompt(system_prompt_path);
     if (dict_path != nullptr) cfg.dict_path = dict_path;
-    cfg.enable_spec = true;
+    cfg.enable_spec = options->speculative != 0;
     cfg.draft_max = 6;
     auto polish = std::make_unique<utter_polish>();
     polish->engine = std::make_unique<voxt::PolishEngine>(cfg);
