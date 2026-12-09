@@ -10,6 +10,8 @@ final class Recorder {
   private let lock = NSLock()
   private var samples: [Float] = []
   private var capturing = false
+  /// Built from the first buffer's format (the tap thread only).
+  private var converter: AVAudioConverter?
   private(set) var isRunning = false
 
   func requestPermission() async -> Bool {
@@ -22,16 +24,16 @@ final class Recorder {
     let session = AVAudioSession.sharedInstance()
     try session.setCategory(.playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP])
     try session.setActive(true)
-    let input = engine.inputNode
-    let inFormat = input.outputFormat(forBus: 0)
     guard
       let outFormat = AVAudioFormat(
         commonFormat: .pcmFormatFloat32, sampleRate: Self.sampleRate, channels: 1,
-        interleaved: false),
-      let converter = AVAudioConverter(from: inFormat, to: outFormat)
+        interleaved: false)
     else { throw NSError(domain: "Recorder", code: 1) }
-    input.installTap(onBus: 0, bufferSize: 4096, format: inFormat) { [weak self] buffer, _ in
-      self?.append(buffer, converter: converter, outFormat: outFormat)
+    // format: nil takes the bus's own format. Passing the inputNode's
+    // outputFormat read here threw "Failed to create tap due to format
+    // mismatch" on the iPhone SE 3 (48 kHz) and ended the app.
+    engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
+      self?.append(buffer, outFormat: outFormat)
     }
     engine.prepare()
     try engine.start()
@@ -61,11 +63,15 @@ final class Recorder {
     return samples
   }
 
-  private func append(_ buffer: AVAudioPCMBuffer, converter: AVAudioConverter, outFormat: AVAudioFormat) {
+  private func append(_ buffer: AVAudioPCMBuffer, outFormat: AVAudioFormat) {
     lock.lock()
     let keep = capturing
     lock.unlock()
     guard keep else { return }
+    if converter?.inputFormat != buffer.format {
+      converter = AVAudioConverter(from: buffer.format, to: outFormat)
+    }
+    guard let converter else { return }
     let ratio = outFormat.sampleRate / buffer.format.sampleRate
     let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 16
     guard let out = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: capacity) else { return }
