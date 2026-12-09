@@ -13,7 +13,7 @@ final class DictationController: ObservableObject {
   @Published var isRecording = false
   @Published var keyboardSessionOpen = false
 
-  private let engine = UtterEngine.shared
+  private let engine = DictationEngine.shared
   private let recorder = Recorder()
   private var observers: [DarwinObserver] = []
   private var heartbeat: Timer?
@@ -21,13 +21,16 @@ final class DictationController: ObservableObject {
   private var sequence = DictationChannel.read()?.sequence ?? 0
   /// How long a keyboard session keeps the microphone after its last dictation.
   private let sessionLength: TimeInterval = 300
+  /// The keyboard asked for a session before the models had loaded.
+  private var keyboardSessionRequested = false
 
   func loadModels() async {
     let engine = self.engine
     do {
-      try await Task.detached { try engine.queue.sync { try engine.load() } }.value
+      try await Task.detached { try await engine.load() }.value
       metrics = engine.loadLog
       status = "Ready"
+      if keyboardSessionRequested { openKeyboardSession() }
     } catch {
       status = "Load failed: \(error.localizedDescription)"
     }
@@ -76,7 +79,11 @@ final class DictationController: ObservableObject {
   // MARK: Keyboard session
 
   func openKeyboardSession() {
-    guard engine.isLoaded else { return }
+    guard engine.isLoaded else {
+      keyboardSessionRequested = true
+      return
+    }
+    keyboardSessionRequested = false
     Task {
       guard await recorder.requestPermission() else { return }
       do { try recorder.startEngine() } catch {
@@ -154,16 +161,15 @@ final class DictationController: ObservableObject {
     status = "Transcribing…"
     let engine = self.engine
     do {
-      let t = try await Task.detached { try engine.queue.sync { try engine.run(samples: samples) } }
-        .value
+      let t = try await Task.detached { try await engine.run(samples: samples) }.value
       let total = Date().timeIntervalSince(releasedAt) * 1000
-      asrText = t.asrText
+      asrText = t.recognisedText
       polishedText = t.polishedText
       metrics.append(
         String(
-          format: "audio %.1fs · release→text %.0f ms (ASR %.0f, polish %.0f, draft %@) · %.0f MB",
-          Double(samples.count) / Recorder.sampleRate, total, t.asrMs, t.polishMs, t.draft,
-          Memory.footprintMB()))
+          format: "audio %.1fs · release→text %.0f ms (speech %.0f, clean-up %.0f) · %.0f MB",
+          Double(samples.count) / Recorder.sampleRate, total, t.speechMilliseconds,
+          t.polishMilliseconds, Memory.footprintMB()))
       status = "Ready"
       return t.polishedText
     } catch {
