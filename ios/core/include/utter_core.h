@@ -57,6 +57,12 @@ utter_polish *utter_polish_create(const char *model_path,
                                   const char *system_prompt_path,
                                   const char *dict_path, char *err,
                                   size_t err_size);
+// gpu = 0 keeps every layer on the CPU (iOS refuses GPU work from an app in
+// the background).
+utter_polish *utter_polish_create_on(const char *model_path,
+                                     const char *system_prompt_path,
+                                     const char *dict_path, int gpu, char *err,
+                                     size_t err_size);
 char *utter_polish_run(utter_polish *polish, const char *text,
                        utter_polish_stats *stats, char *err, size_t err_size);
 void utter_polish_destroy(utter_polish *polish);
@@ -70,6 +76,8 @@ size_t utter_mlx_peak_bytes(void);
 size_t utter_mlx_cache_bytes(void);
 void utter_mlx_reset_peak(void);
 void utter_mlx_clear_cache(void);
+// Where MLX runs what comes next (ASR): 1 the GPU (default), 0 the CPU.
+void utter_mlx_use_gpu(int gpu);
 
 #ifdef __cplusplus
 }

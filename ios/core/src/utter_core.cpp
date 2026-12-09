@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "mlx/compile.h"
+#include "mlx/device.h"
 #include "mlx/memory.h"
 #include "polish_engine.hpp"
 #include "qwen3_asr/qwen3_asr_transcriber.h"
@@ -106,8 +108,23 @@ utter_polish *utter_polish_create(const char *model_path,
                                   const char *system_prompt_path,
                                   const char *dict_path, char *err,
                                   size_t err_size) {
+  return utter_polish_create_on(model_path, system_prompt_path, dict_path, 1,
+                                err, err_size);
+}
+
+utter_polish *utter_polish_create_on(const char *model_path,
+                                     const char *system_prompt_path,
+                                     const char *dict_path, int gpu, char *err,
+                                     size_t err_size) {
   try {
     voxt::EngineConfig cfg;
+    if (!gpu) {
+      // The SE 3 has two performance cores; more threads (the default 4 and
+      // 8) wait on the efficiency cores.
+      cfg.n_gpu_layers = 0;
+      cfg.n_threads = 2;
+      cfg.n_threads_batch = 2;
+    }
     cfg.model_path = model_path;
     cfg.system_prompt = ReadPrompt(system_prompt_path);
     if (dict_path != nullptr) cfg.dict_path = dict_path;
@@ -152,5 +169,16 @@ size_t utter_mlx_peak_bytes(void) { return mlx::core::get_peak_memory(); }
 size_t utter_mlx_cache_bytes(void) { return mlx::core::get_cache_memory(); }
 void utter_mlx_reset_peak(void) { mlx::core::reset_peak_memory(); }
 void utter_mlx_clear_cache(void) { mlx::core::clear_cache(); }
+void utter_mlx_use_gpu(int gpu) {
+  mlx::core::set_default_device(gpu ? mlx::core::Device::gpu
+                                    : mlx::core::Device::cpu);
+  // MLX cannot compile graphs for the CPU on iOS ("CPU compilation not
+  // supported on the platform"), so mx::compile runs them uncompiled there.
+  if (gpu) {
+    mlx::core::enable_compile();
+  } else {
+    mlx::core::disable_compile();
+  }
+}
 
 } // extern "C"

@@ -24,10 +24,7 @@ enum SelfTest {
       let t = Date()
       try engine.queue.sync { try engine.load() }
       log(["stage": "loaded", "load_ms": Int(Date().timeIntervalSince(t) * 1000), "log": engine.loadLog])
-      let dir = Bundle.main.bundleURL.appendingPathComponent("Models/selftest")
-      let wavs = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil))?
-        .filter { $0.pathExtension == "wav" }.sorted { $0.path < $1.path } ?? []
-      for wav in wavs {
+      for wav in bundledWAVs() {
         let samples = try readSamples(wav)
         for run in 0..<3 {
           let start = Date()
@@ -49,6 +46,13 @@ enum SelfTest {
     let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     try? (lines.joined(separator: "\n") + "\n").write(
       to: docs.appendingPathComponent("selftest.jsonl"), atomically: true, encoding: .utf8)
+  }
+
+  /// The WAVs in Models/selftest, by name.
+  static func bundledWAVs() -> [URL] {
+    let dir = Bundle.main.bundleURL.appendingPathComponent("Models/selftest")
+    return (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil))?
+      .filter { $0.pathExtension == "wav" }.sorted { $0.path < $1.path } ?? []
   }
 
   /// A WAV file as 16 kHz mono float samples.
