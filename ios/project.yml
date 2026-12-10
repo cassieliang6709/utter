@@ -1,0 +1,88 @@
+# xcodegen generate  →  Utter.xcodeproj (generated, not committed)
+name: Utter
+options:
+  bundleIdPrefix: dev.cassie.utter
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: M7BPQ88622
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SUPPORTED_PLATFORMS: iphoneos
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  Utter:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - path: Models
+        type: folder
+        buildPhase: resources
+      - path: build/iphoneos/lib/mlx.metallib
+        buildPhase: resources
+      - path: build/iphoneos/lib/default.metallib
+        buildPhase: resources
+    dependencies:
+      - target: UtterKeyboard
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: Accelerate.framework
+      - sdk: QuartzCore.framework
+      - sdk: AVFAudio.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.cassie.utter.ios
+        PRODUCT_NAME: Utter
+        SWIFT_OBJC_BRIDGING_HEADER: App/Support/Utter-Bridging-Header.h
+        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/core/include
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/build/iphoneos/lib
+        OTHER_LDFLAGS: -lUtterCore -lc++
+        CODE_SIGN_ENTITLEMENTS: App/Support/Utter.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Utter
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Utter records what you say to turn it into text on this iPhone.
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIBackgroundModes: audio
+        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
+    info:
+      path: App/Support/Info.plist
+      properties:
+        UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.cassie.utter.ios
+            CFBundleURLSchemes: [utter]
+        NSMicrophoneUsageDescription: Utter records what you say to turn it into text on this iPhone.
+        UILaunchScreen: {}
+        CFBundleDisplayName: Utter
+  UtterKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Keyboard
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.cassie.utter.ios.keyboard
+        PRODUCT_NAME: UtterKeyboard
+        CODE_SIGN_ENTITLEMENTS: Keyboard/Keyboard.entitlements
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Utter
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: zh-Hans
+            RequestsOpenAccess: true

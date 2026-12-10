@@ -1,0 +1,6 @@
+build/
+Models/
+*.xcodeproj/xcuserdata/
+Utter.xcodeproj/
+App/Support/Info.plist
+Keyboard/Info.plist
