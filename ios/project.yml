@@ -44,6 +44,7 @@ targets:
         LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/build/iphoneos/lib
         OTHER_LDFLAGS: -lUtterCore -lc++
         CODE_SIGN_ENTITLEMENTS: App/Support/Utter.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Utter
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Utter records what you say to turn it into text on this iPhone.
