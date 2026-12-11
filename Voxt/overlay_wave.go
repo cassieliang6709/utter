@@ -56,7 +56,7 @@ func waveform(c *ui.Context, levels []float64, heard bool, look pillLook) {
 			bars, phase := wave.at(p)
 			for i, v := range bars {
 				h := layout.WaveBarMinH + (layout.WaveBarMaxH-layout.WaveBarMinH)*float32(v)
-				if look.motion {
+				if look.motion && heard {
 					h += float32(layout.WaveIdle(i, v, phase))
 				}
 				bar := ui.Rect{X: r.X + float32(i)*(layout.WaveBarW+layout.WaveBarGap), Y: r.Y + (r.H-h)/2, W: layout.WaveBarW, H: h}

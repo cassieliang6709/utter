@@ -156,7 +156,9 @@ func (a *app) recordingAudio(was, s session.Snapshot) {
 			a.mute.Release(id, nil)
 		}
 	}
-	if s.State == session.Recording && (was.State != session.Recording || was.ID != s.ID) && a.prefs.Audio.MuteOn() && a.mute != nil {
+	readyNow := s.State == session.Recording && !s.HeardAt.IsZero()
+	readyBefore := was.ID == s.ID && was.State == session.Recording && !was.HeardAt.IsZero()
+	if readyNow && !readyBefore && a.prefs.Audio.MuteOn() && a.mute != nil {
 		id := s.ID
 		a.muting = id
 		engage := func() {

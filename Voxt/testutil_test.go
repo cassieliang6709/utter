@@ -448,7 +448,10 @@ func (a *app) ovTextHeight(key ovSized) (float32, bool) {
 }
 
 func recordingPillFaceW(snapshot session.Snapshot, showTime bool) int {
-	pill := sessionPillViewState{Title: uitext.KindTitle(snapshot.Kind), Starting: snapshot.Waiting != session.WaitNone}
+	pill := sessionPillViewState{
+		Title:    uitext.KindTitle(snapshot.Kind),
+		Starting: snapshot.Waiting != session.WaitNone || (snapshot.State == session.Recording && snapshot.HeardAt.IsZero()),
+	}
 	scene := float32(0)
 	if name := uitext.SceneShort(snapshot); name != "" {
 		scene = float32(textWidth(name, float64(layout.SceneSize)))

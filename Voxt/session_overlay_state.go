@@ -155,11 +155,16 @@ func buildSessionOverlayViewState(translator *i18n.Translator, input sessionOver
 
 func buildSessionPillViewState(translator *i18n.Translator, input sessionOverlayProjectionInput, now time.Time) sessionPillViewState {
 	snapshot := pillSessionFor(input.Snapshot, input.HideLiveText, input.PillNoteID, input.PillNoteText)
+	waitingMic := snapshot.State == session.Recording && snapshot.HeardAt.IsZero()
+	waitingLabel := uitext.WaitTextFor(translator, snapshot)
+	if waitingLabel == "" && waitingMic {
+		waitingLabel = translator.T("Starting the microphone…")
+	}
 	state := sessionPillViewState{
 		Kind:          string(snapshot.Kind),
 		Title:         uitext.KindTitleFor(translator, snapshot.Kind),
 		WorkingLabel:  uitext.WorkingTextFor(translator, snapshot),
-		WaitingLabel:  uitext.WaitTextFor(translator, snapshot),
+		WaitingLabel:  waitingLabel,
 		SceneText:     sessionMarked(input.SessionNumber, uitext.SceneShort(snapshot)),
 		SceneLabel:    uitext.SceneLabel(snapshot),
 		Session:       input.SessionNumber,
@@ -167,7 +172,7 @@ func buildSessionPillViewState(translator *i18n.Translator, input sessionOverlay
 		ThinkingLabel: input.ThinkingLabel,
 		Waiting:       string(snapshot.Waiting),
 		Heard:         !snapshot.HeardAt.IsZero(),
-		Starting:      snapshot.Waiting != session.WaitNone,
+		Starting:      snapshot.Waiting != session.WaitNone || waitingMic,
 		CanSkip:       canSkip(snapshot, input.Mode),
 		CanThink:      input.CanThink,
 	}

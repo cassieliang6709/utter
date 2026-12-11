@@ -688,8 +688,8 @@ func TestOverlayInk(t *testing.T) {
 		width int // the face's, when known
 	}{
 		{"pill", rec(store.KindTranscribe, ""), false, ink.Want{H: 48, Row: true}, 0},
-		// Before the first audio the bars are dim: not ink.
-		{"pill-quiet", session.Snapshot{State: session.Recording, StartedAt: now}, false, ink.Want{H: 48, Row: true}, 0},
+		// Before the first audio: starting icon only (bars are dim and the active title waits for capture.started).
+		{"pill-quiet", session.Snapshot{State: session.Recording, StartedAt: now}, false, ink.Want{W: 148, H: 48}, 148},
 		{"pill-translate", rec(store.KindTranslate, ""), false, ink.Want{H: 48, Row: true}, 0},
 		{"pill-rewrite", rec(store.KindRewrite, ""), false, ink.Want{H: 48, Row: true}, 0},
 		{"pill-time", rec(store.KindTranscribe, ""), true, ink.Want{H: 48, Row: true}, 0},

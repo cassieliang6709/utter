@@ -215,3 +215,29 @@ func TestSessionOverlayViewStateJSONOmitsDomain(t *testing.T) {
 		}
 	}
 }
+
+// TestSessionOverlayPillReadinessAlignment verifies that the overlay pill
+// shows lightweight preparing feedback (Starting=true, Heard=false) before
+// capture.started sets HeardAt, and transitions to active recording once ready.
+func TestSessionOverlayPillReadinessAlignment(t *testing.T) {
+	now := time.Date(2026, time.December, 11, 14, 0, 0, 0, time.UTC)
+	tr := i18n.NewTranslator("en")
+	preparing := buildSessionPillViewState(tr, sessionOverlayProjectionInput{
+		Snapshot: session.Snapshot{ID: "s1", Kind: store.KindTranscribe, State: session.Recording, StartedAt: now},
+		Mode:     ovRecording,
+	}, now)
+	if !preparing.Starting || preparing.Heard || preparing.WaitingLabel != "Starting the microphone…" {
+		t.Fatalf("preparing pill = %+v, want Starting=true Heard=false WaitingLabel=Starting the microphone…", preparing)
+	}
+	if preparing.LiveText != "" || preparing.LiveHint {
+		t.Fatalf("preparing pill before WaitNote should not flash subtitle text: %+v", preparing)
+	}
+
+	ready := buildSessionPillViewState(tr, sessionOverlayProjectionInput{
+		Snapshot: session.Snapshot{ID: "s1", Kind: store.KindTranscribe, State: session.Recording, StartedAt: now, HeardAt: now.Add(50 * time.Millisecond)},
+		Mode:     ovRecording,
+	}, now.Add(100*time.Millisecond))
+	if ready.Starting || !ready.Heard {
+		t.Fatalf("ready pill = %+v, want Starting=false Heard=true", ready)
+	}
+}

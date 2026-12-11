@@ -567,7 +567,7 @@ func (a *app) overlayMotion() bool { return a.overlayNative() && !a.prefs.Appear
 // player too, which changes nothing for levels it has and shows a snapshot
 // set without sessionChanged (the overlay's check) as it is.
 func (a *app) overlayWave() func(time.Time) layout.Wave {
-	if !a.overlayMotion() || a.sess.State != session.Recording {
+	if !a.overlayMotion() || a.sess.State != session.Recording || a.sess.HeardAt.IsZero() {
 		return nil
 	}
 	a.wave.Feed(a.sess.ID, a.sess.Levels, a.sess.LevelCount, time.Now())

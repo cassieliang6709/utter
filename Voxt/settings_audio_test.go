@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/actnowkit/sounds"
@@ -187,21 +188,38 @@ func TestAudioPreferBuiltInAndWarmKeepAliveSwitches(t *testing.T) {
 }
 
 func TestRecordingCues(t *testing.T) {
-	snap := func(id string, st session.State) session.Snapshot { return session.Snapshot{ID: id, State: st} }
+	now := time.Date(2026, 12, 11, 14, 0, 0, 0, time.UTC)
+	snap := func(id string, st session.State) session.Snapshot {
+		s := session.Snapshot{ID: id, State: st}
+		if st == session.Recording {
+			s.HeardAt = now
+		}
+		return s
+	}
+	preparing := func(id string) session.Snapshot {
+		return session.Snapshot{ID: id, State: session.Recording}
+	}
 	rewrite := func(id string, st session.State) session.Snapshot {
-		return session.Snapshot{ID: id, State: st, Kind: store.KindRewrite}
+		s := session.Snapshot{ID: id, State: st, Kind: store.KindRewrite}
+		if st == session.Recording {
+			s.HeardAt = now
+		}
+		return s
 	}
 	for _, tc := range []struct {
 		name   string
 		was, s session.Snapshot
 		want   cue
 	}{
-		{"start", snap("", session.Idle), snap("a", session.Recording), startCue},
+		{"preparing has no cue", snap("", session.Idle), preparing("a"), noCue},
+		{"ready after preparing", preparing("a"), snap("a", session.Recording), startCue},
+		{"start ready", snap("", session.Idle), snap("a", session.Recording), startCue},
 		{"after reading", snap("a", session.Reading), snap("a", session.Recording), startCue},
 		{"a new session", snap("a", session.Recording), snap("b", session.Recording), startCue},
 		{"still recording", snap("a", session.Recording), snap("a", session.Recording), noCue},
 		{"stop", snap("a", session.Recording), snap("a", session.Recognizing), stopCue},
 		{"stop to compose", snap("a", session.Recording), snap("a", session.Composing), stopCue},
+		{"stop before heard has no cue", preparing("a"), snap("a", session.Recognizing), noCue},
 		{"cancelled", snap("a", session.Recording), snap("a", session.Cancelled), noCue},
 		{"failed", snap("a", session.Recording), snap("a", session.Failed), noCue},
 		{"reading a selection", snap("a", session.Reading), snap("a", session.Composing), noCue},
@@ -241,7 +259,11 @@ func TestSessionSounds(t *testing.T) {
 	rev := a.sess.Rev
 	feed := func(id string, st session.State) {
 		rev++
-		a.sessionChanged(session.Snapshot{Rev: rev, ID: id, Kind: store.KindTranscribe, State: st, Try: true})
+		s := session.Snapshot{Rev: rev, ID: id, Kind: store.KindTranscribe, State: st, Try: true}
+		if st == session.Recording {
+			s.HeardAt = time.Now()
+		}
+		a.sessionChanged(s)
 	}
 	feed("s1", session.Recording)
 	feed("s1", session.Recognizing)

@@ -34,9 +34,10 @@ const (
 	maxCandidateCJKRun = 10 // CJK characters in a row
 )
 
-// selectionWait bounds the read of the selection before the transcribe
-// shortcut records.
-const selectionWait = 300 * time.Millisecond
+// selectionWait bounds the parallel Accessibility selection read launched
+// alongside recording startup so short selections still add to the dictionary
+// without blocking capture.start.
+const selectionWait = 150 * time.Millisecond
 
 // selectionProbe is the dictionary's selection read: Accessibility only
 // (never ⌘C) and no caret settle — the read must answer inside
@@ -94,51 +95,33 @@ func isCJK(r rune) bool {
 	return false
 }
 
-// selectionPress is the transcribe shortcut while its selection is read:
-// a long press released, or the cancel shortcut, keeps it from recording.
-type selectionPress struct {
-	req                 session.StartRequest
-	released, cancelled bool
-}
-
-// pressDuringSelection takes a shortcut pressed while the selection is
-// read; it reports whether there was such a read.
-func (a *app) pressDuringSelection(e proto.HotkeyEventParams) bool {
-	p := a.selPress
-	if p == nil {
-		return false
-	}
-	switch {
-	case e.Binding == proto.HotkeyCancel:
-		p.cancelled = true
-	case e.Phase == proto.PhaseUp && e.Binding == p.req.HoldBinding:
-		p.released = true
-	}
-	return true
-}
-
-// transcribeOrAddSelection starts the transcribe session req, unless the
-// app in front has a few words selected: they go to the dictionary.
+// transcribeOrAddSelection starts recording immediately with zero blocking
+// and probes Accessibility selection in parallel (bounded by selectionWait).
+// If a valid 1–5 word dictionary candidate is selected while the newly started
+// session is still live, it silently cancels that recording and adds the term;
+// otherwise the recording continues uninterrupted.
 func (a *app) transcribeOrAddSelection(req session.StartRequest) {
-	if !a.prefs.Dictionary.Enabled || selectionSkipped[req.Target.BundleID] {
-		a.startSession(req)
+	id, _ := a.startSessionID(req)
+	if id == "" || !a.prefs.Dictionary.Enabled || selectionSkipped[req.Target.BundleID] {
 		return
 	}
-	a.selPress = &selectionPress{req: req}
 	helperCall(a, proto.MethodTextSelection, selectionProbe, selectionWait, func(res proto.SelectionResult, err error) {
-		p := a.selPress
-		a.selPress = nil
-		term := ""
-		if err == nil {
-			term = dictionaryCandidate(res.Text)
+		if err != nil {
+			return
 		}
-		switch {
-		case term != "":
-			a.addSelectedTerm(term)
-		case p.released, p.cancelled: // over before it could record
-		default:
-			a.startSession(p.req)
+		term := dictionaryCandidate(res.Text)
+		if term == "" {
+			return
 		}
+		if a.mgr == nil {
+			return
+		}
+		cur := a.mgr.Current()
+		if cur.ID != id || !cur.State.Live() {
+			return
+		}
+		a.mgr.Cancel(id)
+		a.addSelectedTerm(term)
 	})
 }
 

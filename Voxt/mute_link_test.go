@@ -66,8 +66,35 @@ func (r *muteRig) settle() {
 }
 
 func (r *muteRig) feed(id string, st session.State, try ...bool) {
-	r.sessionChanged(session.Snapshot{Rev: r.sess.Rev + 1, ID: id, Kind: store.KindTranscribe, State: st, Target: slackApp, Try: len(try) > 0})
+	s := session.Snapshot{Rev: r.sess.Rev + 1, ID: id, Kind: store.KindTranscribe, State: st, Target: slackApp, Try: len(try) > 0}
+	if st == session.Recording {
+		s.HeardAt = time.Now()
+	}
+	r.sessionChanged(s)
 	r.settle()
+}
+
+// TestRecordingAudioWaitsForCaptureStarted verifies that neither the start cue
+// nor output mute fires while the microphone is still preparing (HeardAt zero);
+// both engage once capture.started sets HeardAt.
+func TestRecordingAudioWaitsForCaptureStarted(t *testing.T) {
+	r := newMuteRig(t)
+	r.sessionChanged(session.Snapshot{Rev: r.sess.Rev + 1, ID: "s0", Kind: store.KindTranscribe, State: session.Recording, Target: slackApp})
+	r.settle()
+	if r.muted() {
+		t.Fatal("muted before capture.started")
+	}
+	if cues := r.takeCues(); len(cues) != 0 {
+		t.Fatalf("played cues before capture.started: %v", cues)
+	}
+	r.feed("s0", session.Recording)
+	if !r.muted() {
+		t.Fatal("did not mute once capture.started arrived")
+	}
+	if cues := r.takeCues(); !slices.Equal(cues, []string{"pebble:audible"}) {
+		t.Fatalf("cues after capture.started = %v, want [pebble:audible]", cues)
+	}
+	r.feed("s0", session.Cancelled)
 }
 
 func (r *muteRig) muted() bool { r.settle(); return r.fs.out.Sys.Muted(testSpeakers) }
@@ -175,7 +202,7 @@ func TestRecordingMuteWithoutSounds(t *testing.T) {
 	defer close(block)
 	r.playSound = func(sounds.Target) { <-block }
 	t0 := time.Now()
-	r.sessionChanged(session.Snapshot{Rev: r.sess.Rev + 1, ID: "s2", Kind: store.KindTranscribe, State: session.Recording, Target: slackApp})
+	r.sessionChanged(session.Snapshot{Rev: r.sess.Rev + 1, ID: "s2", Kind: store.KindTranscribe, State: session.Recording, HeardAt: t0, Target: slackApp})
 	if d := time.Since(t0); d < r.startCueWait(r.cueTarget(startCue)) || d >= startCueMax {
 		t.Fatalf("the engage did not wait for the cue's audible part: %v", d)
 	}
@@ -183,7 +210,7 @@ func TestRecordingMuteWithoutSounds(t *testing.T) {
 	if r.muted() {
 		t.Fatal("muted after the session ended")
 	}
-	r.sessionChanged(session.Snapshot{Rev: r.sess.Rev + 1, ID: "s3", Kind: store.KindTranscribe, State: session.Recording, Target: slackApp})
+	r.sessionChanged(session.Snapshot{Rev: r.sess.Rev + 1, ID: "s3", Kind: store.KindTranscribe, State: session.Recording, HeardAt: time.Now(), Target: slackApp})
 	if !r.muted() {
 		t.Fatal("a cue that never ends kept the output on")
 	}

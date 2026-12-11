@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sgl-project/sglang-omni/Voxt/internal/helper/helpertest"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/helper/proto"
@@ -40,17 +41,16 @@ func TestDictionaryCandidate(t *testing.T) {
 }
 
 // TestSelectionToDictionary: the transcribe shortcut with "Ghostty"
-// selected adds it to the dictionary instead of recording, and the
-// overlay says so; pressed again, the overlay says it is there already.
+// selected starts recording immediately in parallel and silently cancels it
+// once the selection probe matches, adding the term with zero history or paste;
+// pressed again, the overlay says it is there already.
 func TestSelectionToDictionary(t *testing.T) {
 	set, keys, _ := fileSetup(t, "hello", &fakeChat{text: "Hello."})
 	ev := script(t, hotkeyLine(0, "transcribe/0", proto.PhaseTrigger), hotkeyLine(600, "transcribe/0", proto.PhaseTrigger))
 	a := newSessionApp(t, helpertest.Opt("selection", "Ghostty")+","+ev, set, keys)
-	recorded := false
 	notice := func(text string) func() bool {
 		return func() bool {
-			recorded = recorded || a.sess.State == session.Recording
-			return a.notice != nil && a.notice.text == text
+			return a.notice != nil && a.notice.text == text && a.sess.State == session.Cancelled
 		}
 	}
 	a.pump("added", notice("Added to the dictionary: Ghostty"))
@@ -59,8 +59,29 @@ func TestSelectionToDictionary(t *testing.T) {
 	if err != nil || len(terms) != 1 || terms[0].Term != "Ghostty" || !terms[0].Enabled {
 		t.Fatalf("terms %+v %v", terms, err)
 	}
-	if recorded || a.sess.ID != "" || len(a.history()) != 0 {
-		t.Errorf("recorded: session %+v", a.sess)
+	if a.sess.State != session.Cancelled || len(a.history()) != 0 {
+		t.Errorf("expected cancelled session with no history: session %+v, history %d", a.sess, len(a.history()))
+	}
+}
+
+// TestSelectionProbeDoesNotBlockRecordingStart verifies that a slow
+// textio.selection probe (exceeding selectionWait) never blocks recording start
+// and that recording proceeds seamlessly to completion.
+func TestSelectionProbeDoesNotBlockRecordingStart(t *testing.T) {
+	set, keys, _ := fileSetup(t, "hello", &fakeChat{text: "Hello."})
+	ev := script(t, hotkeyLine(0, "transcribe/0", proto.PhaseTrigger))
+	a := newSessionApp(t, "delay=textio.selection:300,"+ev, set, keys)
+	t0 := time.Now()
+	a.pump("recording starts immediately", func() bool { return a.sess.State == session.Recording })
+	if waited := time.Since(t0); waited >= 250*time.Millisecond {
+		t.Errorf("recording start blocked on slow textio.selection: %v", waited)
+	}
+	a.pump("first audio", func() bool { return !a.sess.HeardAt.IsZero() })
+	a.pump("enough audio past selection timeout", func() bool { return a.sess.LevelCount >= 4 })
+	a.stopSession()
+	a.pump("finished", func() bool { return a.sess.State == session.Done })
+	if a.sess.Result != "Hello." {
+		t.Fatalf("result = %q, want Hello.", a.sess.Result)
 	}
 }
 

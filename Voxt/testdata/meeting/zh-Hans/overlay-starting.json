@@ -10,6 +10,7 @@
       "kind": "",
       "title": "转录",
       "working_label": "识别中…",
+      "waiting_label": "正在启动麦克风…",
       "elapsed_text": "0:00",
       "levels": [
         0,
@@ -30,7 +31,7 @@
         0
       ],
       "heard": false,
-      "starting": false,
+      "starting": true,
       "waiting": "",
       "can_skip": false,
       "can_think": false

@@ -123,9 +123,6 @@ func (a *app) hotkeyFired(e proto.HotkeyEventParams) {
 	if e.Front != nil {
 		target = *e.Front
 	}
-	if a.pressDuringSelection(e) { // dictionary_selection.go
-		return
-	}
 	if e.Binding == proto.HotkeyCancel && a.renaming {
 		a.endRename() // the cancel shortcut ends the typing first, then closes the card
 		return

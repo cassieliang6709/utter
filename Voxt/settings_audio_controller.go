@@ -267,18 +267,20 @@ const (
 	stopCue
 )
 
-// recordingCue is the cue a change of the session makes: one when it
-// starts recording, another when the recording stops and the text is on
-// its way. A cancelled or failed recording stops silently, and Rewrite
-// has no cues: its card opens with the microphone and shows it is on,
-// and the user may only type.
+// recordingCue is the cue a change of the session makes: one once the
+// microphone is actually ready (capture.started set HeardAt), another when
+// that recording stops and the text is on its way. A cancelled or failed
+// recording stops silently, and Rewrite has no cues: its card opens with the
+// microphone and shows it is on, and the user may only type.
 func recordingCue(was, s session.Snapshot) cue {
+	readyNow := s.State == session.Recording && !s.HeardAt.IsZero()
+	readyBefore := was.ID == s.ID && was.State == session.Recording && !was.HeardAt.IsZero()
 	switch {
 	case s.Kind == store.KindRewrite:
 		return noCue
-	case s.State == session.Recording && (was.State != session.Recording || was.ID != s.ID):
+	case readyNow && !readyBefore:
 		return startCue
-	case was.State == session.Recording && was.ID == s.ID && s.State != session.Recording &&
+	case readyBefore && s.State != session.Recording &&
 		s.State != session.Cancelled && s.State != session.Failed:
 		return stopCue
 	}
