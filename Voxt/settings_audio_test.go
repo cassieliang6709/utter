@@ -167,7 +167,8 @@ func TestAudioPreferBuiltInAndWarmKeepAliveSwitches(t *testing.T) {
 	a.navigate("/settings/audio")
 	frames(tt)
 
-	click(t, tt, "Prefer built-in mic over Bluetooth")
+	clickControl(t, tt, "Prefer built-in mic over Bluetooth")
+	frames(tt)
 	if a.settings.Get().Audio.PreferBuiltInOverBluetoothOn() {
 		t.Fatal("PreferBuiltInOverBluetooth stayed on after click")
 	}
@@ -178,7 +179,8 @@ func TestAudioPreferBuiltInAndWarmKeepAliveSwitches(t *testing.T) {
 	fs.mu.Lock()
 	fs.calls = nil
 	fs.mu.Unlock()
-	click(t, tt, "Instant follow-up (20s keep-alive)")
+	clickControl(t, tt, "Instant follow-up (20s keep-alive)")
+	frames(tt)
 	if a.settings.Get().Audio.WarmKeepAliveOn() || a.settings.Get().Audio.WarmKeepAliveSeconds() != 0 {
 		t.Fatalf("WarmKeepAlive stayed on after click: %+v", a.settings.Get().Audio)
 	}
