@@ -41,6 +41,7 @@ final class CaptureManager: @unchecked Sendable {
     let systemFile: CaptureFileConfig?
     private let lock = NSLock()
     private var runs = CaptureSlots<CaptureRun>()
+    private let warmPool = WarmCapturePool()
     private var pendingStarts = Set<String>()
     private var pendingCancels: [String: Double] = [:]
     private static let pendingCancelTTLMs = 30_000.0
@@ -99,7 +100,8 @@ final class CaptureManager: @unchecked Sendable {
             if consumePendingCancelLocked(job: job) {
                 throw RPCError(Code.cancelled, "The recording was cancelled")
             }
-            let r = CaptureRun(out: out, job: job, params: p, system: system, file: system ? systemFile : file, t0: clock.received) { [weak self] ended in
+            let r = CaptureRun(out: out, job: job, params: p, system: system, file: system ? systemFile : file,
+                               warmPool: system ? nil : warmPool, t0: clock.received) { [weak self] ended in
                 self?.lock.withLock { self?.runs.release(ended) }
             }
             try runs.claim(system ? Method.captureSystem : Method.captureStart, job: job, r)
@@ -142,7 +144,12 @@ final class CaptureManager: @unchecked Sendable {
         return pending
     }
 
+    func releaseWarm(reason: String = "capture.release") {
+        warmPool.release(reason: reason)
+    }
+
     func cancelAll() {
+        warmPool.release(reason: "helper exit")
         for r in lock.withLock({ runs.all }) { _ = r.cancel() }
     }
 }
@@ -160,6 +167,7 @@ final class CaptureRun: @unchecked Sendable {
     /// capture.system: the default output's tap (SystemTap) instead of an engine.
     let system: Bool
     let file: CaptureFileConfig?
+    let warmPool: WarmCapturePool?
     let onEnd: (CaptureRun) -> Void
     private let rate: Int
     private let maxSamples: Int?
@@ -168,7 +176,7 @@ final class CaptureRun: @unchecked Sendable {
     private let engineLock = NSLock()
     private let lock = NSLock()
 
-    private var engine: AVAudioEngine?
+    private var engineHandle: WarmEngineHandle?
     private var tap: SystemTap?
     private var deviceID: AudioObjectID = 0
     private var deviceUID = ""
@@ -200,12 +208,14 @@ final class CaptureRun: @unchecked Sendable {
     private var configObserver: NSObjectProtocol?
     private var watcher: DispatchSourceTimer?
 
-    init(out: Writer, job: String, params: CaptureParams, system: Bool, file: CaptureFileConfig?, t0: Double, onEnd: @escaping (CaptureRun) -> Void) {
+    init(out: Writer, job: String, params: CaptureParams, system: Bool, file: CaptureFileConfig?,
+         warmPool: WarmCapturePool? = nil, t0: Double, onEnd: @escaping (CaptureRun) -> Void) {
         self.out = out
         self.job = job
         self.params = params
         self.system = system
         self.file = file
+        self.warmPool = warmPool
         self.t0 = t0
         self.onEnd = onEnd
         rate = max(8000, params.sampleRate ?? 16000)
@@ -234,6 +244,9 @@ final class CaptureRun: @unchecked Sendable {
                 startSystemSilenceTimer()
             }
         }
+        if tryResumeWarm() {
+            return
+        }
         var reasons: [String] = []
         for uid in params.devices ?? [] where !uid.isEmpty {
             let started: Bool = engineLock.withLock {
@@ -252,7 +265,7 @@ final class CaptureRun: @unchecked Sendable {
         var fallbackStarted = false
         try engineLock.withLock {
             if wasEnded { return }
-            if lock.withLock({ engine == nil }) {
+            if lock.withLock({ engineHandle == nil }) {
                 if !reasons.isEmpty {
                     lock.withLock {
                         fellBack = true
@@ -276,20 +289,120 @@ final class CaptureRun: @unchecked Sendable {
         }
     }
 
-    /// Builds and starts an engine on uid (nil: the default input).
+    private var preferBuiltInOverBluetooth: Bool {
+        params.preferBuiltInOverBluetooth ?? false
+    }
+
+    /// Resolves the target device ID on the hot path without full enumeration
+    /// and attempts to claim a matching warm-idle engine with its pre-roll buffer.
+    private func tryResumeWarm() -> Bool {
+        guard let warmPool else { return false }
+        let explicitUIDs = (params.devices ?? []).filter { !$0.isEmpty }
+        let targetID: AudioObjectID
+        let usingDef: Bool
+        if explicitUIDs.isEmpty {
+            guard let resolved = resolveDefaultCaptureDevice(preferBuiltInOverBluetooth: preferBuiltInOverBluetooth) else {
+                warmPool.release(reason: "no default input")
+                return false
+            }
+            targetID = resolved.device.id
+            usingDef = true
+        } else {
+            var found: AudioObjectID = 0
+            for uid in explicitUIDs {
+                if let id = findDevice(uid: uid) {
+                    found = id
+                    break
+                }
+            }
+            if found == 0 {
+                warmPool.release(reason: "chosen input unavailable")
+                return false
+            }
+            targetID = found
+            usingDef = false
+        }
+
+        var resumedPreRoll: [Float] = []
+        var resumedHandle: WarmEngineHandle?
+        let resumed: Bool = engineLock.withLock {
+            if wasEnded { return true }
+            let gen: Int = lock.withLock {
+                generation += 1
+                callbacksThisEngine = 0
+                return generation
+            }
+            guard let claimed = warmPool.claim(expectedDeviceID: targetID, rate: rate, onBuffer: { [weak self] monoBuf, at in
+                self?.receiveMono(monoBuf, generation: gen, at: at)
+            }) else {
+                return false
+            }
+            let handle = claimed.handle
+            lock.withLock {
+                engineHandle = handle
+                deviceID = handle.deviceID
+                deviceUID = handle.deviceUID
+                usingDefault = usingDef
+                resampler = handle.resampler
+                inputFormat = handle.inputFormat
+                callbacksThisEngine = 1
+                escalation.engineHeard()
+            }
+            resumedHandle = handle
+            resumedPreRoll = claimed.preRoll
+            if !wasEnded {
+                startWatchers()
+            }
+            return true
+        }
+        guard resumed else { return false }
+        if wasEnded {
+            return true
+        }
+        if let handle = resumedHandle {
+            let now = monotonicMs()
+            let preRollMs = Int(Double(resumedPreRoll.count) * 1000.0 / Double(rate))
+            log("capture: resumed warm engine on \(handle.deviceName) with \(preRollMs) ms pre-roll")
+            queue.sync {
+                guard !self.wasEnded else { return }
+                self.sendStarted(at: now)
+                if !resumedPreRoll.isEmpty {
+                    let (fs, levels) = self.framer.push(resumedPreRoll)
+                    self.emit(fs, levels)
+                    if let maxSamples = self.maxSamples, self.framer.samplesSeen >= maxSamples {
+                        self.endAsync(reason: CaptureReason.maxSeconds)
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    /// Builds and starts an engine on uid (nil: the default input, avoiding
+    /// Bluetooth when preferBuiltInOverBluetooth is enabled).
     private func startEngine(uid: String?) throws {
-        let (ids, def) = inputDeviceIDs()
         let device: AudioObjectID
+        let deviceTransportName: String?
+        let mustSelectDevice: Bool
         if let uid {
             guard let id = findDevice(uid: uid) else { throw RPCError(Code.deviceUnavailable, "input \(uid) not found") }
             device = id
+            deviceTransportName = deviceTransport(id)
+            mustSelectDevice = true
         } else {
-            guard def != 0, ids.contains(def) else { throw RPCError(Code.deviceUnavailable, "no default input") }
-            device = def
+            guard let resolved = resolveDefaultCaptureDevice(preferBuiltInOverBluetooth: preferBuiltInOverBluetooth) else {
+                throw RPCError(Code.deviceUnavailable, "no default input")
+            }
+            device = resolved.device.id
+            deviceTransportName = resolved.device.transport
+            mustSelectDevice = resolved.avoidedBluetooth
+            if resolved.avoidedBluetooth {
+                log("capture: default input is Bluetooth (\(resolved.defaultName)); using built-in microphone (\(resolved.device.name))")
+            }
         }
         let engine = AVAudioEngine()
         let input = engine.inputNode
-        if uid != nil, let unit = input.audioUnit {
+        if mustSelectDevice, let unit = input.audioUnit {
             var id = device
             let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                               &id, UInt32(MemoryLayout<AudioObjectID>.size))
@@ -302,27 +415,42 @@ final class CaptureRun: @unchecked Sendable {
         guard let res = MonoResampler(inputRate: format.sampleRate, rate: rate) else {
             throw RPCError(Code.deviceUnavailable, "cannot convert \(Int(format.sampleRate)) Hz")
         }
+        let uidString = stringProperty(device, kAudioDevicePropertyDeviceUID) ?? ""
+        let nameString = deviceName(device)
+        let handle = WarmEngineHandle(
+            engine: engine,
+            deviceID: device,
+            deviceUID: uidString,
+            deviceName: nameString,
+            transport: deviceTransportName,
+            inputFormat: format,
+            resampler: res,
+            rate: rate
+        )
         let gen: Int = lock.withLock {
             generation += 1
             callbacksThisEngine = 0
-            self.engine = engine
+            engineHandle = handle
             deviceID = device
-            deviceUID = stringProperty(device, kAudioDevicePropertyDeviceUID) ?? ""
+            deviceUID = uidString
             usingDefault = uid == nil
             resampler = res
             inputFormat = format
             return generation
         }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-            self?.receive(buffer, generation: gen)
+        handle.setSink { [weak self] monoBuf, at in
+            self?.receiveMono(monoBuf, generation: gen, at: at)
+        }
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            handle.deliver(buffer)
         }
         engine.prepare()
         do {
             try engine.start()
         } catch {
-            input.removeTap(onBus: 0)
-            lock.withLock { if self.engine === engine { self.engine = nil } }
-            throw RPCError(Code.deviceUnavailable, "\(deviceName(device)) did not start (\((error as NSError).code))")
+            handle.teardown()
+            lock.withLock { if self.engineHandle === handle { self.engineHandle = nil } }
+            throw RPCError(Code.deviceUnavailable, "\(nameString) did not start (\((error as NSError).code))")
         }
         armWatchdog(generation: gen)
     }
@@ -482,16 +610,17 @@ final class CaptureRun: @unchecked Sendable {
         configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: nil) { [weak self] n in
             guard let self, let notifiedEngine = n.object as? AVAudioEngine else { return }
             let notifiedGeneration: Int? = self.lock.withLock {
-                notifiedEngine === self.engine && !self.ended ? self.generation : nil
+                notifiedEngine === self.engineHandle?.engine && !self.ended ? self.generation : nil
             }
             guard let notifiedGeneration else { return }
             self.queue.async {
                 let (engine, usingDefault, deviceID) = self.lock.withLock {
-                    (self.generation == notifiedGeneration && !self.ended ? self.engine : nil, self.usingDefault, self.deviceID)
+                    (self.generation == notifiedGeneration && !self.ended ? self.engineHandle?.engine : nil, self.usingDefault, self.deviceID)
                 }
                 guard let engine else { return }
+                let expectedDefaultID = resolveDefaultCaptureDevice(preferBuiltInOverBluetooth: self.preferBuiltInOverBluetooth)?.device.id ?? 0
                 // Setting CurrentDevice can report a configuration change after the engine is already running on that device.
-                if engine.isRunning && (!usingDefault || inputDeviceIDs().defaultID == deviceID) { return }
+                if engine.isRunning && (!usingDefault || expectedDefaultID == deviceID) { return }
                 self.restart(reason: CaptureReason.configurationChange)
             }
         }
@@ -509,19 +638,39 @@ final class CaptureRun: @unchecked Sendable {
     }
 
     private func stopEngine() {
-        let (e, t, tp): (AVAudioEngine?, DispatchSourceTimer?, SystemTap?) = lock.withLock {
-            let r = (engine, fileTimer, tap)
-            engine = nil
+        let (handle, t, tp): (WarmEngineHandle?, DispatchSourceTimer?, SystemTap?) = lock.withLock {
+            let r = (engineHandle, fileTimer, tap)
+            engineHandle = nil
             fileTimer = nil
             tap = nil
             return r
         }
         t?.cancel()
         tp?.stop()
-        guard let e else { return }
-        e.inputNode.removeTap(onBus: 0)
-        e.stop()
-        e.reset()
+        handle?.teardown()
+    }
+
+    private func detachParkableHandle(reason: String) -> WarmEngineHandle? {
+        guard !system, file == nil, warmPool != nil, reason == CaptureReason.stopped,
+              (params.keepAliveSeconds ?? 0) > 0 else {
+            return nil
+        }
+        return engineLock.withLock {
+            watcher?.cancel()
+            watcher = nil
+            if let o = configObserver {
+                NotificationCenter.default.removeObserver(o)
+                configObserver = nil
+            }
+            guard let handle = lock.withLock({ engineHandle }),
+                  isKeepAliveEligibleTransport(handle.transport),
+                  handle.engine.isRunning else {
+                return nil
+            }
+            lock.withLock { engineHandle = nil }
+            handle.setSink(nil)
+            return handle
+        }
     }
 
     private func stopSource() {
@@ -551,6 +700,18 @@ final class CaptureRun: @unchecked Sendable {
         guard let mono, let copy = MonoResampler.downmix(buffer, into: mono) else { return }
         let at = monotonicMs()
         queue.async { [weak self] in self?.process(copy, generation: gen, at: at) }
+    }
+
+    /// Receives an already-downmixed mono buffer from WarmEngineHandle.
+    private func receiveMono(_ monoBuffer: AVAudioPCMBuffer, generation gen: Int, at: Double) {
+        let accepted: Bool = lock.withLock {
+            guard gen == generation, !ended else { return false }
+            callbacksThisEngine += 1
+            if !system && callbacksThisEngine == 1 { escalation.engineHeard() }
+            return true
+        }
+        guard accepted else { return }
+        queue.async { [weak self] in self?.process(monoBuffer, generation: gen, at: at) }
     }
 
     /// On the queue: convert and frame the audio. For the mic and file
@@ -644,7 +805,10 @@ final class CaptureRun: @unchecked Sendable {
     func finish(reason: String) -> Bool {
         guard markEnded() else { return false }
         let stoppedAt = monotonicMs()
-        stopSource()
+        let parkable = detachParkableHandle(reason: reason)
+        if parkable == nil {
+            stopSource()
+        }
         // Buffers already queued still convert: queue.sync runs after them.
         let result: CaptureResult = queue.sync {
             if let clock = systemClock {
@@ -656,6 +820,9 @@ final class CaptureRun: @unchecked Sendable {
             return CaptureResult(device: lock.withLock { deviceUID }, reason: reason, frames: frames, samples: framer.samplesSeen,
                                  seconds: Double(framer.samplesSeen) / Double(rate), restarts: lock.withLock { restarts }, peak: peak,
                                  firstFrameMs: firstFrameMs, cpuSeconds: ((cpuSeconds() - cpu0) * 1000).rounded() / 1000)
+        }
+        if let parkable {
+            warmPool?.park(parkable, keepAliveSeconds: params.keepAliveSeconds ?? 0)
         }
         teardown()
         out.result(job, result)

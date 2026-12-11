@@ -22,12 +22,14 @@ import (
 )
 
 type settingsAudioLocalUI struct {
-	skipSilence bool
-	liveResult  bool
-	cleanSound  bool
-	muteOutput  bool
-	uploadMB    float64
-	maxMinutes  float64
+	skipSilence                bool
+	liveResult                 bool
+	cleanSound                 bool
+	muteOutput                 bool
+	preferBuiltInOverBluetooth bool
+	warmKeepAlive              bool
+	uploadMB                   float64
+	maxMinutes                 float64
 }
 
 // audioSettings is the Audio section of the settings dialog.
@@ -96,6 +98,17 @@ func audioSettings(c *ui.Context, state settingsAudioViewState, actions settings
 			}
 		})
 	}
+
+	settingRow(c, "audio-prefer-builtin", i18n.T("Prefer built-in mic over Bluetooth"), i18n.T("Uses the Mac's built-in microphone when the system default is Bluetooth, avoiding connection delay and preserving audio quality."), func() {
+		if ui.Switch(c.Key("audio-prefer-builtin-switch"), &local.preferBuiltInOverBluetooth).Label(i18n.T("Prefer built-in mic over Bluetooth")).Changed() {
+			actions.setPreferBuiltInOverBluetooth(local.preferBuiltInOverBluetooth)
+		}
+	})
+	settingRow(c, "audio-warm-keepalive", i18n.T("Instant follow-up (20s keep-alive)"), i18n.T("Keeps built-in and USB microphones ready for 20 seconds after stopping so the next recording starts instantly."), func() {
+		if ui.Switch(c.Key("audio-warm-keepalive-switch"), &local.warmKeepAlive).Label(i18n.T("Instant follow-up (20s keep-alive)")).Changed() {
+			actions.setWarmKeepAlive(local.warmKeepAlive)
+		}
+	})
 
 	sectionTitle(c, i18n.T("Recognition"))
 	settingRow(c, "audio-silence", i18n.T("Skip silence"), i18n.T("Trims silence and long pauses before recognition. History keeps the whole recording."), func() {

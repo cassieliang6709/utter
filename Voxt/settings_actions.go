@@ -117,6 +117,8 @@ type settingsAudioActions interface {
 	setUploadMB(megabytes float64)
 	setMaxMinutes(minutes float64)
 	setMuteOutput(on bool)
+	setPreferBuiltInOverBluetooth(on bool)
+	setWarmKeepAlive(on bool)
 }
 
 type settingsSoundsActions interface {

@@ -121,13 +121,18 @@ public struct CaptureParams: Codable, Sendable {
     public var frameMs: Int?
     public var levelHz: Int?
     public var maxSeconds: Double?
+    public var preferBuiltInOverBluetooth: Bool?
+    public var keepAliveSeconds: Double?
 
-    public init(devices: [String]? = nil, sampleRate: Int? = nil, frameMs: Int? = nil, levelHz: Int? = nil, maxSeconds: Double? = nil) {
+    public init(devices: [String]? = nil, sampleRate: Int? = nil, frameMs: Int? = nil, levelHz: Int? = nil,
+                maxSeconds: Double? = nil, preferBuiltInOverBluetooth: Bool? = nil, keepAliveSeconds: Double? = nil) {
         self.devices = devices
         self.sampleRate = sampleRate
         self.frameMs = frameMs
         self.levelHz = levelHz
         self.maxSeconds = maxSeconds
+        self.preferBuiltInOverBluetooth = preferBuiltInOverBluetooth
+        self.keepAliveSeconds = keepAliveSeconds
     }
 }
 
@@ -794,7 +799,7 @@ public enum WireTypes {
     public static func params(_ method: String) -> (Codable & Sendable).Type? {
         switch method {
         case Method.hello: HelloParams.self
-        case Method.shutdown, Method.captureDevices, Method.permissionsStatus, Method.hotkeyStatus, Method.appFrontmost, Method.textFocus:
+        case Method.shutdown, Method.captureDevices, Method.captureRelease, Method.permissionsStatus, Method.hotkeyStatus, Method.appFrontmost, Method.textFocus:
             Empty.self
         case Method.jobCancel: CancelParams.self
         case Method.permissionsRequest: PermissionsRequestParams.self
@@ -839,7 +844,7 @@ public enum WireTypes {
     public static func result(_ method: String) -> (Codable & Sendable).Type? {
         switch method {
         case Method.hello: HelloResult.self
-        case Method.shutdown, Method.appConfigure, Method.speechAudio: Empty.self
+        case Method.shutdown, Method.captureRelease, Method.appConfigure, Method.speechAudio: Empty.self
         case Method.jobCancel: CancelResult.self
         case Method.permissionsStatus, Method.permissionsRequest: PermissionsResult.self
         case Method.captureDevices: DevicesResult.self

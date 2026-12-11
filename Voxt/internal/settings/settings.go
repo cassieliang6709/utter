@@ -173,11 +173,46 @@ type Audio struct {
 	// it in minutes; the overlay warns as either limit nears (#3840).
 	UploadMB   int `json:"uploadMB,omitempty"`
 	MaxSeconds int `json:"maxSeconds,omitempty"`
+	// PreferBuiltInOverBluetooth chooses the Mac's built-in microphone when
+	// Devices is empty and the system default input is Bluetooth, avoiding
+	// A2DP→HFP switching delay and preserving headphone audio quality.
+	// Nil until the user chooses: on by default.
+	PreferBuiltInOverBluetooth *bool `json:"preferBuiltInOverBluetooth,omitempty"`
+	// WarmKeepAlive keeps a built-in or USB microphone engine warm in RAM
+	// for DefaultWarmKeepAliveSeconds after stopping (with a 600 ms pre-roll
+	// ring buffer) so consecutive recordings start without cold-start loss.
+	// Never used for Bluetooth inputs. Nil until the user chooses: on by default.
+	WarmKeepAlive *bool `json:"warmKeepAlive,omitempty"`
 }
+
+// DefaultWarmKeepAliveSeconds is how long a built-in or USB microphone stays
+// warm in RAM after a recording stops when WarmKeepAlive is enabled.
+const DefaultWarmKeepAliveSeconds = 20
 
 // MuteOn reports whether recordings mute the system's output: the user's
 // choice, else on.
 func (a Audio) MuteOn() bool { return a.MuteOutput == nil || *a.MuteOutput }
+
+// PreferBuiltInOverBluetoothOn reports whether recordings avoid a Bluetooth
+// system default input in favor of the Mac's built-in microphone: on by default.
+func (a Audio) PreferBuiltInOverBluetoothOn() bool {
+	return a.PreferBuiltInOverBluetooth == nil || *a.PreferBuiltInOverBluetooth
+}
+
+// WarmKeepAliveOn reports whether built-in and USB microphones stay warm for
+// instant follow-up dictation: on by default.
+func (a Audio) WarmKeepAliveOn() bool {
+	return a.WarmKeepAlive == nil || *a.WarmKeepAlive
+}
+
+// WarmKeepAliveSeconds returns the warm keep-alive duration in seconds, or 0
+// when disabled.
+func (a Audio) WarmKeepAliveSeconds() float64 {
+	if !a.WarmKeepAliveOn() {
+		return 0
+	}
+	return DefaultWarmKeepAliveSeconds
+}
 
 // Clean tunes the sound processing of what a speech model gets of a
 // recording (internal/dsp, pure DSP, no model): a high-pass filter (80

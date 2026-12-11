@@ -60,8 +60,9 @@ Errors are `{"code": "…", "message": "…", "data"?: {…}}` with a string cod
 | `permissions.status` | → `{microphone: "granted"\|"denied"\|"notDetermined"\|"restricted", accessibility, speechRecognition?, screenRecording?}` (`speechRecognition` as `microphone`; `screenRecording` absent while not allowed) |
 | `permissions.request` | `{permission: "microphone"\|"accessibility"\|"speechRecognition"\|"screenRecording"\|"systemAudio"}` → as `permissions.status` |
 | `capture.devices` | → `{devices: [{id, name, channels, sampleRate, default, transport?}]}` |
-| `capture.start` **job** | `{devices?, sampleRate?, frameMs?, levelHz?, maxSeconds?}` → `{device, reason, frames, samples, seconds, restarts, peak, firstFrameMs?, cpuSeconds}` |
+| `capture.start` **job** | `{devices?, sampleRate?, frameMs?, levelHz?, maxSeconds?, preferBuiltInOverBluetooth?, keepAliveSeconds?}` → `{device, reason, frames, samples, seconds, restarts, peak, firstFrameMs?, cpuSeconds}` |
 | `capture.stop` | `{job}` → `{stopped}` (either kind of recording) |
+| `capture.release` | → `{}` (stops and releases any warm-idle capture engine immediately) |
 | `capture.system` **job** | `{sampleRate?, frameMs?, levelHz?, maxSeconds?}` → as `capture.start` |
 | `hotkey.configure` | `{sequence?, bindings: [{id, modifiers, key?, button?, behavior, swallow?}], doubleTapMs?, longPressMs?, tapMaxMs?, swallowFn?, active?, cancel?, generation?}` → hotkey status |
 | `hotkey.status` | → `{installed, accessibility, bindings, events, disabledByTimeout, missedEvents, maxCallbackMicros, error?}` |

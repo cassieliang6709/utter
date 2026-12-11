@@ -134,6 +134,58 @@ func TestDeviceInUse(t *testing.T) {
 	}
 }
 
+func TestDeviceInUseBluetoothAvoidance(t *testing.T) {
+	btDefault := []proto.CaptureDevice{
+		{ID: "AirPodsPro:input", Name: "AirPods Pro", Default: true, Transport: "bluetooth"},
+		{ID: "BuiltInMicrophoneDevice", Name: "MacBook Pro Microphone", Transport: "builtin"},
+	}
+	if got := deviceInUseFor(nil, btDefault, true); got != "BuiltInMicrophoneDevice" {
+		t.Errorf("auto-avoid Bluetooth: got %q, want BuiltInMicrophoneDevice", got)
+	}
+	if got := deviceInUseFor(nil, btDefault, false); got != "AirPodsPro:input" {
+		t.Errorf("avoidance off: got %q, want AirPodsPro:input", got)
+	}
+	if got := deviceInUseFor([]string{"AirPodsPro:input"}, btDefault, true); got != "AirPodsPro:input" {
+		t.Errorf("explicit Bluetooth pin must override avoidance: got %q", got)
+	}
+	noBuiltIn := []proto.CaptureDevice{
+		{ID: "AirPodsPro:input", Name: "AirPods Pro", Default: true, Transport: "bluetooth"},
+		{ID: "USBMic:1", Name: "USB Mic", Transport: "usb"},
+	}
+	if got := deviceInUseFor(nil, noBuiltIn, true); got != "AirPodsPro:input" {
+		t.Errorf("no built-in mic must fall back to default: got %q", got)
+	}
+}
+
+func TestAudioPreferBuiltInAndWarmKeepAliveSwitches(t *testing.T) {
+	a, fs, tt := newTestApp(t)
+	tt.SetSize(windowWidth, 2400)
+	if !a.settings.Get().Audio.PreferBuiltInOverBluetoothOn() || !a.settings.Get().Audio.WarmKeepAliveOn() || a.settings.Get().Audio.WarmKeepAliveSeconds() != settings.DefaultWarmKeepAliveSeconds {
+		t.Fatalf("defaults: %+v", a.settings.Get().Audio)
+	}
+	a.navigate("/settings/audio")
+	frames(tt)
+
+	click(t, tt, "Prefer built-in mic over Bluetooth")
+	if a.settings.Get().Audio.PreferBuiltInOverBluetoothOn() {
+		t.Fatal("PreferBuiltInOverBluetooth stayed on after click")
+	}
+	if !slices.Contains(fs.methods(), proto.MethodCaptureRelease) {
+		t.Fatalf("toggling PreferBuiltInOverBluetooth did not release warm engine: %v", fs.methods())
+	}
+
+	fs.mu.Lock()
+	fs.calls = nil
+	fs.mu.Unlock()
+	click(t, tt, "Instant follow-up (20s keep-alive)")
+	if a.settings.Get().Audio.WarmKeepAliveOn() || a.settings.Get().Audio.WarmKeepAliveSeconds() != 0 {
+		t.Fatalf("WarmKeepAlive stayed on after click: %+v", a.settings.Get().Audio)
+	}
+	if !slices.Contains(fs.methods(), proto.MethodCaptureRelease) {
+		t.Fatalf("turning off WarmKeepAlive did not release warm engine: %v", fs.methods())
+	}
+}
+
 func TestRecordingCues(t *testing.T) {
 	snap := func(id string, st session.State) session.Snapshot { return session.Snapshot{ID: id, State: st} }
 	rewrite := func(id string, st session.State) session.Snapshot {

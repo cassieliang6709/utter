@@ -50,15 +50,105 @@ private func transportName(_ t: UInt32) -> String? {
     }
 }
 
-func inputDeviceIDs() -> (all: [AudioObjectID], defaultID: AudioObjectID) {
+private func rawDeviceIDs() -> [AudioObjectID] {
     var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     var size: UInt32 = 0
     var ids: [AudioObjectID] = []
-    if AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr {
+    if AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr, size > 0 {
         ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids)
     }
+    return ids
+}
+
+/// Fast lookup of the system default input device without enumerating other CoreAudio devices.
+func defaultInputDeviceID() -> AudioObjectID {
+    var def = AudioObjectID(0)
+    guard property(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, &def),
+          def != 0, def != kAudioObjectUnknown, inputChannelCount(def) > 0 else {
+        return 0
+    }
+    return def
+}
+
+func deviceTransport(_ id: AudioObjectID) -> String? {
+    var transport = UInt32(0)
+    guard property(id, kAudioDevicePropertyTransportType, &transport) else { return nil }
+    return transportName(transport)
+}
+
+func deviceDescriptor(_ id: AudioObjectID) -> InputDeviceDescriptor? {
+    guard id != 0, id != kAudioObjectUnknown else { return nil }
+    let uid = stringProperty(id, kAudioDevicePropertyDeviceUID) ?? ""
+    return InputDeviceDescriptor(id: id, uid: uid, name: deviceName(id), transport: deviceTransport(id))
+}
+
+/// Fast direct CoreAudio UID translation that skips full device enumeration
+/// (avoids probing Continuity iPhone mics and virtual audio drivers).
+func translateUIDToDevice(_ uid: String) -> AudioObjectID? {
+    var cfUID: CFString = uid as CFString
+    var deviceID = AudioObjectID(kAudioObjectUnknown)
+    var address = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    var size = UInt32(MemoryLayout<AudioObjectID>.size)
+    let status = withUnsafePointer(to: &cfUID) { uidPtr in
+        AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            UInt32(MemoryLayout<CFString>.size),
+            uidPtr,
+            &size,
+            &deviceID
+        )
+    }
+    guard status == noErr, deviceID != 0, deviceID != kAudioObjectUnknown, inputChannelCount(deviceID) > 0 else {
+        return nil
+    }
+    return deviceID
+}
+
+/// Finds the Mac's built-in microphone without probing Bluetooth, Continuity,
+/// or virtual audio stream configurations.
+func findBuiltInInputDevice() -> AudioObjectID? {
+    if let fast = translateUIDToDevice("BuiltInMicrophoneDevice"),
+       deviceTransport(fast) == "builtin", isAlive(fast) {
+        return fast
+    }
+    for id in rawDeviceIDs() {
+        var transport = UInt32(0)
+        guard property(id, kAudioDevicePropertyTransportType, &transport),
+              transport == kAudioDeviceTransportTypeBuiltIn else { continue }
+        if inputChannelCount(id) > 0 && isAlive(id) {
+            return id
+        }
+    }
+    return nil
+}
+
+/// Resolves the default capture input on the hot path without full enumeration.
+func resolveDefaultCaptureDevice(preferBuiltInOverBluetooth: Bool) -> (device: InputDeviceDescriptor, avoidedBluetooth: Bool, defaultName: String)? {
+    let defID = defaultInputDeviceID()
+    guard defID != 0, let defDesc = deviceDescriptor(defID) else { return nil }
+    let builtInDesc: InputDeviceDescriptor?
+    if preferBuiltInOverBluetooth && defDesc.transport == "bluetooth" {
+        builtInDesc = findBuiltInInputDevice().flatMap(deviceDescriptor)
+    } else {
+        builtInDesc = nil
+    }
+    guard let chosen = resolveDefaultInput(
+        defaultDevice: defDesc,
+        builtInDevice: builtInDesc,
+        preferBuiltInOverBluetooth: preferBuiltInOverBluetooth
+    ) else { return nil }
+    return (chosen.device, chosen.avoidedBluetooth, defDesc.name)
+}
+
+func inputDeviceIDs() -> (all: [AudioObjectID], defaultID: AudioObjectID) {
+    let ids = rawDeviceIDs()
     var def = AudioObjectID(0)
     _ = property(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, &def)
     return (ids.filter { inputChannelCount($0) > 0 }, def)
@@ -82,7 +172,15 @@ func captureDevices() -> [CaptureDevice] {
 }
 
 func findDevice(uid: String) -> AudioObjectID? {
-    inputDeviceIDs().all.first { stringProperty($0, kAudioDevicePropertyDeviceUID) == uid }
+    if let fast = translateUIDToDevice(uid) {
+        return fast
+    }
+    for id in rawDeviceIDs() {
+        if stringProperty(id, kAudioDevicePropertyDeviceUID) == uid && inputChannelCount(id) > 0 {
+            return id
+        }
+    }
+    return nil
 }
 
 func deviceName(_ id: AudioObjectID) -> String {

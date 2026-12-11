@@ -255,6 +255,9 @@ final class Server: @unchecked Sendable {
             let p = try msg.decodeParams(CaptureStopParams.self)
             guard !p.job.isEmpty else { throw RPCError(Code.badRequest, "Missing job") }
             return CaptureStopResult(stopped: capture.stop(job: p.job))
+        case Method.captureRelease:
+            capture.releaseWarm(reason: "capture.release")
+            return Empty()
         case Method.hotkeyConfigure:
             return hotkeys.configure(try msg.decodeParams(HotkeyConfigureParams.self))
         case Method.hotkeyStatus:

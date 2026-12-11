@@ -148,6 +148,8 @@ Paths are JSON paths in the document; "Default" is a fresh install's value. Type
 | `audio.clean.off` | bool | `false` | | Optimise sound (inverted) |
 | `audio.uploadMB` | integer | `0` | MB per upload to a speech service that takes whole files (OpenAI, Doubao): a longer recording goes in pieces of at most this size; 0 = the service's limit (25 MB for OpenAI, 100 MB for Doubao) | Upload size limit |
 | `audio.maxSeconds` | integer | `0` | seconds; 0 = no limit | Recording length limit (shown in minutes) |
+| `audio.preferBuiltInOverBluetooth` | bool or absent | absent (= on) | | Prefer built-in mic over Bluetooth |
+| `audio.warmKeepAlive` | bool or absent | absent (= on) | | Instant follow-up (20s keep-alive) |
 
 **Silence detection and sound clean-up, for troubleshooting only.** These fields have no UI and are absent from a fresh install's document. Leave them absent: Voxt then uses the effective default in the table. It also uses the effective default for `0` or a value outside the range; a few values are capped instead, as noted.
 

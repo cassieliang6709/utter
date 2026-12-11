@@ -38,6 +38,14 @@ type CaptureParams struct {
 	// MaxSeconds ends the recording on its own (0 = until stopped): a
 	// guard against a capture.stop that never comes.
 	MaxSeconds float64 `json:"maxSeconds,omitempty"`
+	// PreferBuiltInOverBluetooth selects the Mac's built-in microphone
+	// when Devices is empty and the system default input is Bluetooth,
+	// avoiding A2DP→HFP switching delay and preserving audio quality.
+	PreferBuiltInOverBluetooth bool `json:"preferBuiltInOverBluetooth,omitempty"`
+	// KeepAliveSeconds keeps a built-in or USB input engine warm in RAM
+	// after capture.stop for up to this many seconds with a 600 ms
+	// pre-roll ring buffer (0 = disabled; never used for Bluetooth).
+	KeepAliveSeconds float64 `json:"keepAliveSeconds,omitempty"`
 }
 
 // SystemParams starts capture.system: the sound the Mac plays (every

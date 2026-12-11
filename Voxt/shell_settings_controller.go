@@ -181,6 +181,8 @@ func (a *app) loadSettingsForm() {
 	f.liveResult = s.Audio.LiveResult
 	f.cleanSound = !s.Audio.Clean.Off
 	f.muteOutput = s.Audio.MuteOn()
+	f.preferBuiltInOverBluetooth = s.Audio.PreferBuiltInOverBluetoothOn()
+	f.warmKeepAlive = s.Audio.WarmKeepAliveOn()
 	f.uploadMB, f.maxMinutes = float64(s.Audio.UploadMB), float64(s.Audio.MaxSeconds)/60
 	a.loadOverlayForm() // settings_overlay_controller.go
 }

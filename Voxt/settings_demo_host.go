@@ -43,7 +43,8 @@ func (host *meetingDemoHost) resetSettingsDemo(fixture meetingDemoFixture) {
 		if audio := state.Audio; audio != nil {
 			host.settingsForm.settingsAudioLocalUI = settingsAudioLocalUI{
 				skipSilence: audio.SkipSilence, liveResult: audio.LiveResult, cleanSound: audio.CleanSound,
-				muteOutput: audio.MuteOutput, uploadMB: audio.UploadMB, maxMinutes: audio.MaxMinutes,
+				muteOutput: audio.MuteOutput, preferBuiltInOverBluetooth: audio.PreferBuiltInOverBluetooth,
+				warmKeepAlive: audio.WarmKeepAlive, uploadMB: audio.UploadMB, maxMinutes: audio.MaxMinutes,
 			}
 		}
 		if shortcuts := state.Shortcuts; shortcuts != nil {
@@ -139,6 +140,10 @@ func (host *meetingDemoHost) setSkipSilence(on bool) { host.record("setSkipSilen
 func (host *meetingDemoHost) setCleanSound(on bool)  { host.record("setCleanSound %t", on) }
 func (host *meetingDemoHost) setLiveResult(on bool)  { host.record("setLiveResult %t", on) }
 func (host *meetingDemoHost) setMuteOutput(on bool)  { host.record("setMuteOutput %t", on) }
+func (host *meetingDemoHost) setPreferBuiltInOverBluetooth(on bool) {
+	host.record("setPreferBuiltInOverBluetooth %t", on)
+}
+func (host *meetingDemoHost) setWarmKeepAlive(on bool) { host.record("setWarmKeepAlive %t", on) }
 func (host *meetingDemoHost) setUploadMB(megabytes float64) {
 	host.record("setUploadMB %g", megabytes)
 }

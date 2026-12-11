@@ -24,6 +24,7 @@ const (
 	MethodCaptureDevices = "capture.devices" // request: the audio inputs
 	MethodCaptureStart   = "capture.start"   // request, job: records until capture.stop
 	MethodCaptureStop    = "capture.stop"    // request: ends a capture.start or capture.system, which answers first
+	MethodCaptureRelease = "capture.release" // request: releases any warm-idle microphone engine immediately
 	MethodCaptureSystem  = "capture.system"  // request, job: records the sound the Mac plays (other apps') until capture.stop
 
 	MethodHotkeyConfigure    = "hotkey.configure"    // request: the bindings the event tap watches (replaces all)
@@ -124,7 +125,7 @@ func ParamsFor(method string) any {
 	switch method {
 	case MethodHello:
 		return new(HelloParams)
-	case MethodShutdown, MethodCaptureDevices, MethodPermissionsStatus, MethodHotkeyStatus, MethodAppFrontmost, MethodTextFocus:
+	case MethodShutdown, MethodCaptureDevices, MethodCaptureRelease, MethodPermissionsStatus, MethodHotkeyStatus, MethodAppFrontmost, MethodTextFocus:
 		return new(Empty)
 	case MethodJobCancel:
 		return new(CancelParams)
@@ -205,7 +206,7 @@ func ResultFor(method string) any {
 	switch method {
 	case MethodHello:
 		return new(HelloResult)
-	case MethodShutdown, MethodAppConfigure, MethodSpeechAudio:
+	case MethodShutdown, MethodCaptureRelease, MethodAppConfigure, MethodSpeechAudio:
 		return new(Empty)
 	case MethodJobCancel:
 		return new(CancelResult)
@@ -263,7 +264,7 @@ var (
 	Requests = []string{
 		MethodHello, MethodShutdown, MethodJobCancel,
 		MethodPermissionsStatus, MethodPermissionsRequest,
-		MethodCaptureDevices, MethodCaptureStart, MethodCaptureStop, MethodCaptureSystem,
+		MethodCaptureDevices, MethodCaptureStart, MethodCaptureStop, MethodCaptureRelease, MethodCaptureSystem,
 		MethodHotkeyConfigure, MethodHotkeyStatus, MethodHotkeyRecord, MethodHotkeyCancelRecord,
 		MethodAppFrontmost, MethodAppList, MethodAppConfigure, MethodAppIcons,
 		MethodTextFocus, MethodTextSelection, MethodTextPaste, MethodTextRead,

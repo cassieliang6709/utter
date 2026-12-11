@@ -13,6 +13,8 @@ func settingsDemoAudioCases() []settingsDemoCase {
 		{name: "remove microphones", fixture: "en/settings-audio-normal", steps: historySteps("Remove Fixture Primary Microphone", "Remove Fixture Secondary Microphone"), want: []string{
 			"removeDevice fixture-mic-primary", "removeDevice fixture-mic-secondary",
 		}},
+		{name: "prefer built-in over bluetooth", fixture: "en/settings-audio-normal", scroll: "Prefer built-in mic over Bluetooth", steps: historySteps("Prefer built-in mic over Bluetooth"), want: []string{"setPreferBuiltInOverBluetooth false"}},
+		{name: "warm keep-alive", fixture: "en/settings-audio-normal", scroll: "Instant follow-up (20s keep-alive)", steps: historySteps("Instant follow-up (20s keep-alive)"), want: []string{"setWarmKeepAlive false"}},
 		{name: "skip silence", fixture: "en/settings-audio-normal", scroll: "Skip silence", steps: historySteps("Skip silence"), want: []string{"setSkipSilence false"}},
 		{name: "clean sound", fixture: "en/settings-audio-normal", scroll: "Optimise sound", steps: historySteps("Optimise sound"), want: []string{"setCleanSound false"}},
 		{name: "recognise again", fixture: "en/settings-audio-normal", scroll: "Recognise the whole recording again", steps: historySteps("Recognise the whole recording again"), want: []string{"setLiveResult false"}},

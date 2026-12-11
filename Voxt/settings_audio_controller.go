@@ -96,17 +96,36 @@ func (a *app) rememberDeviceNames(devs []proto.CaptureDevice) {
 // deviceInUse is the input a recording would use now: the first of list
 // that is connected, else the system's default input ("" when unknown).
 func deviceInUse(list []string, devs []proto.CaptureDevice) string {
+	return deviceInUseFor(list, devs, false)
+}
+
+// deviceInUseFor resolves the active input device, preferring a connected
+// built-in microphone when list is empty, preferBuiltInOverBluetooth is true,
+// and the system default input is Bluetooth.
+func deviceInUseFor(list []string, devs []proto.CaptureDevice, preferBuiltInOverBluetooth bool) string {
 	for _, id := range list {
 		if slices.ContainsFunc(devs, func(d proto.CaptureDevice) bool { return d.ID == id }) {
 			return id
 		}
 	}
-	for _, d := range devs {
-		if d.Default {
-			return d.ID
+	var def *proto.CaptureDevice
+	for i := range devs {
+		if devs[i].Default {
+			def = &devs[i]
+			break
 		}
 	}
-	return ""
+	if def == nil {
+		return ""
+	}
+	if preferBuiltInOverBluetooth && def.Transport == "bluetooth" {
+		for _, d := range devs {
+			if d.Transport == "builtin" {
+				return d.ID
+			}
+		}
+	}
+	return def.ID
 }
 
 // addDevice puts a connected input at the end of the list.
@@ -123,6 +142,7 @@ func (a *app) addDevice(id string) {
 		s.Audio.Devices = append(slices.Clone(s.Audio.Devices), device.ID)
 		s.Audio.DeviceNames = withDeviceName(s.Audio.DeviceNames, device)
 	})
+	a.releaseWarmCapture()
 }
 
 // useDevice puts a connected input first in the list, so the next
@@ -133,6 +153,7 @@ func (a *app) useDevice(d proto.CaptureDevice) {
 		s.Audio.Devices = append([]string{d.ID}, rest...)
 		s.Audio.DeviceNames = withDeviceName(s.Audio.DeviceNames, d)
 	})
+	a.releaseWarmCapture()
 }
 
 // withDeviceName is names with d's name, to show it while d is not
@@ -158,6 +179,7 @@ func (a *app) moveDevice(id string, delta int) {
 		list[i], list[j] = list[j], list[i]
 		s.Audio.Devices = list
 	})
+	a.releaseWarmCapture()
 }
 
 // removeDevice takes the list's input id off it.
@@ -165,6 +187,7 @@ func (a *app) removeDevice(id string) {
 	a.updateSettings(func(s *settings.Settings) {
 		s.Audio.Devices = slices.DeleteFunc(slices.Clone(s.Audio.Devices), func(x string) bool { return x == id })
 	})
+	a.releaseWarmCapture()
 }
 
 func (a *app) setSkipSilence(on bool) {
@@ -190,6 +213,27 @@ func (a *app) setMaxMinutes(minutes float64) {
 func (a *app) setMuteOutput(on bool) {
 	a.updateSettings(func(s *settings.Settings) { s.Audio.MuteOutput = &on })
 	a.muteSettingChanged(on) // mute_link.go: off during a recording gives the output back now
+}
+
+func (a *app) setPreferBuiltInOverBluetooth(on bool) {
+	a.updateSettings(func(s *settings.Settings) { s.Audio.PreferBuiltInOverBluetooth = &on })
+	a.releaseWarmCapture()
+}
+
+func (a *app) setWarmKeepAlive(on bool) {
+	a.updateSettings(func(s *settings.Settings) { s.Audio.WarmKeepAlive = &on })
+	if !on {
+		a.releaseWarmCapture()
+	}
+}
+
+// releaseWarmCapture asks the helper to immediately stop and release any
+// warm-idle microphone engine so macOS extinguishes the mic indicator.
+func (a *app) releaseWarmCapture() {
+	if !a.helperReady() || !a.hstatus.Has(proto.MethodCaptureRelease) {
+		return
+	}
+	helperCall(a, proto.MethodCaptureRelease, nil, 2*time.Second, func(proto.Empty, error) {})
 }
 
 func (a *app) audioSettingsModel(now time.Time) settingsAudioViewState {

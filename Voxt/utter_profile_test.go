@@ -363,6 +363,10 @@ func TestUtterProfileNoThirdPartyBranding(t *testing.T) {
 		frames(tt)
 		assertClean("about-" + lang)
 
+		a.navigate("/settings/audio")
+		frames(tt)
+		assertClean("audio-" + lang)
+
 		a.openOnboarding()
 		a.obGo(obWelcome)
 		frames(tt)

@@ -118,6 +118,8 @@
       "upload_mb": 12,
       "max_minutes": 30,
       "mute_output": true,
+      "prefer_built_in_over_bluetooth": true,
+      "warm_keep_alive": true,
       "sounds": {
         "source_options": [
           "Built-in",

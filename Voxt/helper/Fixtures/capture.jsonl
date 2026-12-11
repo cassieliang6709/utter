@@ -47,3 +47,5 @@
 {"to":"helper","msg":{"id":"c6","method":"capture.stop","params":{"job":"01JB0C4000000000000000000A"}}}
 {"to":"app","msg":{"id":"01JB0C4000000000000000000A","result":{"device":"BuiltInMicrophoneDevice","reason":"stopped","frames":1,"samples":8,"seconds":0.0005,"restarts":0,"peak":-12.5,"firstFrameMs":215,"cpuSeconds":0.02}}}
 {"to":"app","msg":{"id":"c6","result":{"stopped":true}}}
+{"to":"helper","msg":{"id":"c8","method":"capture.release"}}
+{"to":"app","msg":{"id":"c8","result":{}}}

@@ -489,6 +489,17 @@ func (r *run) streamDSP() (*dsp.HighPass, *dsp.Leveler) {
 	return hp, lev
 }
 
+// captureParams builds the helper capture.start parameters from session settings.
+func (r *run) captureParams() proto.CaptureParams {
+	return proto.CaptureParams{
+		Devices:                    r.settings.Audio.Devices,
+		SampleRate:                 asr.SampleRate,
+		MaxSeconds:                 float64(r.settings.Audio.MaxSeconds),
+		PreferBuiltInOverBluetooth: r.settings.Audio.PreferBuiltInOverBluetoothOn(),
+		KeepAliveSeconds:           r.settings.Audio.WarmKeepAliveSeconds(),
+	}
+}
+
 // pcmDuration is how long n bytes of the recording's PCM play.
 func pcmDuration(n int) time.Duration {
 	return time.Duration(n/2) * time.Second / asr.SampleRate
