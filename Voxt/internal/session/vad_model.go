@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/sgl-project/sglang-omni/Voxt/internal/asr"
+	"github.com/sgl-project/sglang-omni/Voxt/internal/dsp"
 	"github.com/sgl-project/sglang-omni/Voxt/internal/vad"
 )
 
@@ -68,4 +69,58 @@ func (r *run) modelAnalysis(pcm []byte, energy vad.Analysis) (vad.Analysis, bool
 	an := vad.FromSegments(segs, len(pcm)/2, energy)
 	r.logf("info", "voice activity model: %d segments", len(an.Segments))
 	return an, true
+}
+
+// finalLeadAudio prepares the gated-out leading bytes for Final recognition.
+// When the leveler already boosted audio during the held prefix, levLead keeps
+// that adaptive gain; when the leveler only ramped up on the opening chunk,
+// the settled gain is applied to hpLead so soft opening syllables stay audible.
+func finalLeadAudio(hpLead, levLead []byte, dropped int, levHadGain bool, lev *dsp.Leveler, dp dsp.Params) []byte {
+	if !levHadGain && lev != nil && lev.GainDB() > 0.5 && len(hpLead) > 0 {
+		n := min(dropped, len(hpLead)) &^ 1
+		return dsp.ApplyGain(hpLead[:n], asr.SampleRate, dp, lev.GainDB())
+	}
+	n := min(dropped, len(levLead)) &^ 1
+	out := make([]byte, n)
+	copy(out, levLead[:n])
+	return out
+}
+
+// softSpeechRecoveryMinGainDB avoids re-running the VAD model on loud
+// non-speech noise (fans, clicks) that the streaming model already heard at
+// full volume and rejected.
+const softSpeechRecoveryMinGainDB = 3.0
+
+// recoverSoftStreamSpeech re-evaluates a closed recording whose streaming VAD
+// gate never opened: if whole-file noise-floor estimation finds quiet signal
+// needing >= 3 dB gain and the VAD model confirms speech on the boosted audio,
+// it returns the boosted recording so soft-voice utterances are not discarded.
+func (r *run) recoverSoftStreamSpeech() (dsp.File, bool) {
+	if r.svc.VAD == nil {
+		return dsp.File{}, false
+	}
+	dp, dspOn := r.dspParams()
+	if !dspOn || dp.LevelOff {
+		return dsp.File{}, false
+	}
+	vp, vadOn := r.vadParams()
+	if !vadOn {
+		return dsp.File{}, false
+	}
+	raw := r.pcm.bytes()
+	if len(raw) == 0 {
+		return dsp.File{}, false
+	}
+	f := dsp.ProcessFile(raw, asr.SampleRate, dp, vp)
+	if !f.Analysis.Speech || f.Report.GainDB < softSpeechRecoveryMinGainDB {
+		return dsp.File{}, false
+	}
+	ctx, cancel := context.WithTimeout(r.ctx, vadSpeechTimeout)
+	defer cancel()
+	segs, err := r.svc.VAD.Speech(ctx, f.PCM, asr.SampleRate)
+	if err != nil || len(segs) == 0 {
+		return dsp.File{}, false
+	}
+	r.logf("info", "voice activity: recovered soft speech after %+.1f dB boost (%d segments)", f.Report.GainDB, len(segs))
+	return f, true
 }

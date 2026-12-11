@@ -119,6 +119,7 @@ func (r *run) feed(st asr.Stream) chan streamEnd {
 	r.streamReaderStop = readerCancel
 	sendErr := make(chan error, 1)
 	hp, lev := r.streamDSP()
+	dp, _ := r.dspParams()
 	pauses := r.watchPauses()
 	r.pauseWatch = pauses
 	go func() {
@@ -127,41 +128,89 @@ func (r *run) feed(st asr.Stream) chan streamEnd {
 		gate, closeGate := r.gate()
 		defer closeGate()
 		off, sent := 0, 0
+		var hpLead, levLead []byte
+		levHadGain := false
+		const streamStepBytes = asr.BytesPerSecond / 10 // 100 ms steps keep streaming DSP & VAD identical even when ASR opens after buffering
 		for {
-			chunk, closed, err := r.pcm.next(r.ctx, off)
+			pending, closed, err := r.pcm.next(r.ctx, off)
 			if err != nil {
 				return
 			}
-			if len(chunk) > 0 {
-				off += len(chunk)
-				// The recording is kept as it came; the stages make copies.
-				raw := chunk
-				pauses.hear(raw)
-				if hp != nil {
-					chunk = hp.Process(chunk)
-				}
-				if gate != nil {
-					if hp != nil {
-						gate.Hear(raw) // the filter never holds back more
+			if len(pending) > 0 {
+				off += len(pending)
+				for len(pending) > 0 {
+					step := len(pending)
+					if step > streamStepBytes {
+						step = streamStepBytes
 					}
-					chunk = gate.Push(chunk)
+					raw := pending[:step]
+					pending = pending[step:]
+					chunk := raw
+					pauses.hear(raw)
+					if hp != nil {
+						chunk = hp.Process(chunk)
+					}
+					hpChunk := chunk
+					if lev != nil {
+						chunk = lev.Process(chunk)
+					}
+					if gate != nil {
+						wasOpen := gate.Open()
+						if !wasOpen {
+							hpLead = append(hpLead, hpChunk...)
+							levLead = append(levLead, chunk...)
+							if lev != nil && lev.GainDB() > 0.5 {
+								levHadGain = true
+							}
+						}
+						if hp != nil || lev != nil {
+							gate.Hear(raw) // the stages never hold back more than raw
+						}
+						chunk = gate.Push(chunk)
+						if !wasOpen && gate.Open() {
+							if dropped := gate.Dropped(); dropped > 0 {
+								if fl, ok := st.(asr.FinalLeadSetter); ok {
+									fl.SetFinalLead(finalLeadAudio(hpLead, levLead, dropped, levHadGain, lev, dp))
+								}
+							}
+							hpLead, levLead = nil, nil
+						}
+					}
+					if len(chunk) == 0 {
+						continue
+					}
+					if err := st.Send(chunk); err != nil {
+						sendErr <- err
+						return
+					}
+					sent += len(chunk)
 				}
-				if len(chunk) == 0 {
-					continue
-				}
-				if lev != nil {
-					chunk = lev.Process(chunk)
-				}
-				if err := st.Send(chunk); err != nil {
-					sendErr <- err
-					return
-				}
-				sent += len(chunk)
 				continue
 			}
 			if closed {
-				d := pcmDuration(sent)
-				r.m.update(r, func(s *Snapshot) { s.Timings.Sent = d })
+				hpLead, levLead = nil, nil
+				if gate != nil {
+					r.noteGate(gate)
+					if !gate.Open() {
+						recovered, ok := r.recoverSoftStreamSpeech()
+						if !ok {
+							end <- streamEnd{silent: true}
+							return
+						}
+						if err := st.Send(recovered.PCM); err != nil {
+							sendErr <- err
+							return
+						}
+						sent += len(recovered.PCM)
+						r.m.update(r, func(s *Snapshot) { s.Timings.Sent = pcmDuration(sent) })
+						r.noteDSP(recovered.Report)
+						goto finishStream
+					}
+					if gate.Dropped() > 0 {
+						r.logf("info", "voice activity: held back %v of silence before the speech", pcmDuration(gate.Dropped()).Round(10*time.Millisecond))
+					}
+				}
+				r.m.update(r, func(s *Snapshot) { s.Timings.Sent = pcmDuration(sent) })
 				if sent > 0 && (hp != nil || lev != nil) {
 					rep := dsp.Report{SpeechDB: -120, FloorDB: -120}
 					if lev != nil {
@@ -172,16 +221,7 @@ func (r *run) feed(st asr.Stream) chan streamEnd {
 					}
 					r.noteDSP(rep)
 				}
-				if gate != nil {
-					r.noteGate(gate)
-					if !gate.Open() {
-						end <- streamEnd{silent: true}
-						return
-					}
-					if gate.Dropped() > 0 {
-						r.logf("info", "voice activity: held back %v of silence before the speech", pcmDuration(gate.Dropped()).Round(10*time.Millisecond))
-					}
-				}
+			finishStream:
 				// The Final's answer must come after the recording loop
 				// (listen), which has no Final to fall back from.
 				select {

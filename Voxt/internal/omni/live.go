@@ -46,13 +46,14 @@ type live struct {
 	language string
 	bias     bias
 
-	mu        sync.Mutex
-	audio     []byte        // everything sent, for the Final
-	queued    int           // bytes of audio in out
-	previewed int           // bytes of audio the preview covers: written to the socket, or dropped by the cut (the batch preview: in its last text)
-	preview   bool          // the socket still takes audio
-	cut       *pauseCut     // the socket's pauses (SpeechOnly with Silero on), else nil
-	writeDone chan struct{} // closed when write returns (the queue is drained)
+	mu            sync.Mutex
+	audio         []byte        // everything sent, for the Final
+	leadPrepended bool          // true once SetFinalLead prepended gated leading audio for Final
+	queued        int           // bytes of audio in out
+	previewed     int           // bytes of audio the preview covers: written to the socket, or dropped by the cut (the batch preview: in its last text)
+	preview       bool          // the socket still takes audio
+	cut           *pauseCut     // the socket's pauses (SpeechOnly with Silero on), else nil
+	writeDone     chan struct{} // closed when write returns (the queue is drained)
 	// idle, cap 1, gets a token whenever the writer empties the queue
 	// (a test waits on it and re-checks queued under s.mu).
 	idle chan struct{}
@@ -220,6 +221,28 @@ func readEvent(ctx context.Context, c *websocket.Conn) (realtimeEvent, error) {
 			return ev, nil
 		}
 	}
+}
+
+// SetFinalLead prepends leading audio withheld by the streaming VAD gate
+// so Final and piece transcription decode the complete recording from sample 0
+// while the live preview stays free of leading silence.
+func (s *live) SetFinalLead(pcm []byte) {
+	if len(pcm) == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.finished || s.ended || s.leadPrepended {
+		return
+	}
+	if s.pc != nil && (s.pc.claimed || s.pc.done > 0) {
+		return
+	}
+	combined := make([]byte, len(pcm)+len(s.audio))
+	copy(combined, pcm)
+	copy(combined[len(pcm):], s.audio)
+	s.audio = combined
+	s.leadPrepended = true
 }
 
 // Send keeps pcm for the Final and queues it for the preview; it never

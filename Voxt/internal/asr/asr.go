@@ -140,6 +140,13 @@ type EarlyPiecesEnabler interface {
 	EnableEarlyPieces() bool
 }
 
+// FinalLeadSetter lets a session prepend leading audio that a streaming VAD
+// gate held back before opening so the Final pass decodes the complete
+// recording from sample 0 without losing soft openings.
+type FinalLeadSetter interface {
+	SetFinalLead(pcm []byte)
+}
+
 // Stream is one recognition session.
 //
 // note (chenye): Send and Finish are called from one goroutine (the session's);

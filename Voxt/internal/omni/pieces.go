@@ -85,7 +85,7 @@ func (s *live) recognisePieces(planningContext context.Context, language string,
 		// Qwen3-ASR's live session decodes the piece with what it holds of
 		// the audio, as it does the Final, and its Final then starts after it.
 		var known prior
-		sessionPiece := s.a.spec.Kind == kindQwen3ASR && s.session != "" && s.preview
+		sessionPiece := s.a.spec.Kind == kindQwen3ASR && s.session != "" && s.preview && !s.leadPrepended
 		if sessionPiece {
 			known.session = s.session
 			if start == 0 && language != "" {

@@ -43,9 +43,14 @@ func (s *live) finalPass(pcm []byte) {
 	if tail := pcm[done:]; len(tail) > 0 && (done == 0 || !s.silentTail(tail)) {
 		hint := language
 		var known prior
-		if s.a.spec.Kind == kindQwen3ASR {
+		s.mu.Lock()
+		leadPrepended := s.leadPrepended
+		s.mu.Unlock()
+		if s.a.spec.Kind == kindQwen3ASR && !leadPrepended {
 			// The server has prefilled the Final's audio, from the last piece
-			// on, and its dictionary (recognisePieces).
+			// on, and its dictionary (recognisePieces). When SetFinalLead
+			// prepended leading audio absent from the live socket, decode the
+			// complete WAV directly so the opening is never dropped.
 			known.session = s.session
 			if done == 0 {
 				if hint != "" {

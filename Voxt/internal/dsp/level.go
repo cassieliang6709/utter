@@ -331,3 +331,28 @@ func (l *Leveler) Report() Report {
 
 // GainDB is the gain now.
 func (l *Leveler) GainDB() float64 { return l.g }
+
+// ApplyGain returns a copy of pcm (PCM16 mono at rate Hz) scaled by gainDB
+// and peak-limited to p.CeilingDB. When |gainDB| < minGainDB it returns a
+// plain copy so callers can safely retain or prepend the slice.
+func ApplyGain(pcm []byte, rate int, p Params, gainDB float64) []byte {
+	n := len(pcm) / 2
+	dst := make([]byte, n*2)
+	if n == 0 {
+		return dst
+	}
+	if math.Abs(gainDB) < minGainDB || math.IsNaN(gainDB) {
+		copy(dst, pcm[:n*2])
+		return dst
+	}
+	if rate <= 0 {
+		rate = DefaultRate
+	}
+	p = p.Resolved()
+	g := dbToGain(gainDB)
+	lim := newLimiter(rate, p.CeilingDB, p.ReleaseMS)
+	for i := range n {
+		put(dst, i, lim.do(sample(pcm, i)*g))
+	}
+	return dst
+}
