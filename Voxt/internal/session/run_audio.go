@@ -129,6 +129,7 @@ func (r *run) feed(st asr.Stream) chan streamEnd {
 		defer closeGate()
 		off, sent := 0, 0
 		var hpLead, levLead []byte
+		leadTrimmed := 0
 		levHadGain := false
 		const streamStepBytes = asr.BytesPerSecond / 10 // 100 ms steps keep streaming DSP & VAD identical even when ASR opens after buffering
 		for {
@@ -159,6 +160,12 @@ func (r *run) feed(st asr.Stream) chan streamEnd {
 						if !wasOpen {
 							hpLead = append(hpLead, hpChunk...)
 							levLead = append(levLead, chunk...)
+							if len(hpLead) > maxLeadBufferBytes {
+								trim := (len(hpLead) - maxLeadBufferBytes) &^ 1
+								hpLead = trimLeadSlice(hpLead, trim)
+								levLead = trimLeadSlice(levLead, trim)
+								leadTrimmed += trim
+							}
 							if lev != nil && lev.GainDB() > 0.5 {
 								levHadGain = true
 							}
@@ -170,7 +177,7 @@ func (r *run) feed(st asr.Stream) chan streamEnd {
 						if !wasOpen && gate.Open() {
 							if dropped := gate.Dropped(); dropped > 0 {
 								if fl, ok := st.(asr.FinalLeadSetter); ok {
-									fl.SetFinalLead(finalLeadAudio(hpLead, levLead, dropped, levHadGain, lev, dp))
+									fl.SetFinalLead(finalLeadAudio(hpLead, levLead, dropped, leadTrimmed, levHadGain, lev, dp))
 								}
 							}
 							hpLead, levLead = nil, nil

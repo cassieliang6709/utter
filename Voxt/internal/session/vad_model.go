@@ -71,18 +71,56 @@ func (r *run) modelAnalysis(pcm []byte, energy vad.Analysis) (vad.Analysis, bool
 	return an, true
 }
 
-// finalLeadAudio prepares the gated-out leading bytes for Final recognition.
+// maxFinalLeadBytes caps how much gated-out leading audio is prepended to
+// Final recognition (3 s covers soft opening syllables without sending long
+// pre-speech pauses in toggle mode). maxLeadBufferBytes leaves headroom for
+// the VAD gate's internal pre-roll/hold window before trimming.
+const (
+	maxFinalLeadBytes  = 3 * asr.BytesPerSecond
+	maxLeadBufferBytes = maxFinalLeadBytes + 2*asr.BytesPerSecond
+)
+
+func trimLeadSlice(b []byte, trim int) []byte {
+	if trim <= 0 || trim > len(b) {
+		return b
+	}
+	b = b[trim:]
+	if cap(b) > 2*maxLeadBufferBytes {
+		compact := make([]byte, len(b), maxLeadBufferBytes)
+		copy(compact, b)
+		return compact
+	}
+	return b
+}
+
+// finalLeadAudio prepares the gated-out leading bytes for Final recognition,
+// bounded to the trailing maxFinalLeadBytes right before the gate's pre-roll.
 // When the leveler already boosted audio during the held prefix, levLead keeps
 // that adaptive gain; when the leveler only ramped up on the opening chunk,
 // the settled gain is applied to hpLead so soft opening syllables stay audible.
-func finalLeadAudio(hpLead, levLead []byte, dropped int, levHadGain bool, lev *dsp.Leveler, dp dsp.Params) []byte {
-	if !levHadGain && lev != nil && lev.GainDB() > 0.5 && len(hpLead) > 0 {
-		n := min(dropped, len(hpLead)) &^ 1
-		return dsp.ApplyGain(hpLead[:n], asr.SampleRate, dp, lev.GainDB())
+func finalLeadAudio(hpLead, levLead []byte, dropped, trimmed int, levHadGain bool, lev *dsp.Leveler, dp dsp.Params) []byte {
+	end := (dropped - trimmed) &^ 1
+	if end <= 0 {
+		return nil
 	}
-	n := min(dropped, len(levLead)) &^ 1
-	out := make([]byte, n)
-	copy(out, levLead[:n])
+	useHP := !levHadGain && lev != nil && lev.GainDB() > 0.5 && len(hpLead) > 0
+	src := levLead
+	if useHP {
+		src = hpLead
+	}
+	e := min(end, len(src)) &^ 1
+	if e <= 0 {
+		return nil
+	}
+	start := 0
+	if e > maxFinalLeadBytes {
+		start = (e - maxFinalLeadBytes) &^ 1
+	}
+	if useHP {
+		return dsp.ApplyGain(src[start:e], asr.SampleRate, dp, lev.GainDB())
+	}
+	out := make([]byte, e-start)
+	copy(out, src[start:e])
 	return out
 }
 

@@ -38,18 +38,6 @@ type polishDownload struct {
 	useAfter bool
 }
 
-type polishEngineRun struct {
-	tierID    string
-	cancel    context.CancelFunc
-	ready     chan struct{}
-	readyOnce sync.Once
-	done      chan struct{}
-}
-
-func (e *polishEngineRun) markReady() {
-	e.readyOnce.Do(func() { close(e.ready) })
-}
-
 type polishState struct {
 	switchMu sync.Mutex // serializes engine stop/start and file deletion
 
@@ -536,6 +524,10 @@ func (a *app) switchPolishEngine(spec polishSpec, redownloadOnCorrupt bool) {
 				a.polish.mu.Unlock()
 			}()
 			setPort := func(port int) {
+				// A crash-restart picks a fresh port and reloads weights; reset
+				// readiness before starting the new process so callers wait for
+				// /health instead of hitting connection refused.
+				eng.resetReady()
 				a.polish.mu.Lock()
 				if a.polish.engine == eng {
 					a.polish.activePort = port
@@ -543,7 +535,11 @@ func (a *app) switchPolishEngine(spec polishSpec, redownloadOnCorrupt bool) {
 				a.polish.mu.Unlock()
 			}
 			onReady := func(port int) {
-				setPort(port)
+				a.polish.mu.Lock()
+				if a.polish.engine == eng {
+					a.polish.activePort = port
+				}
+				a.polish.mu.Unlock()
 				eng.markReady()
 			}
 			gaveUp := a.polishRunEngine(ctx, bin, model, prompt, setPort, onReady)

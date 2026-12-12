@@ -282,6 +282,78 @@ func TestBundledPolishChatWaitsForTierSwitchAndRoutesDynamicPort(t *testing.T) {
 	}
 }
 
+func TestBundledPolishChatWaitsAcrossCrashRestart(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"<output>Recovered after restart.</output>"}}]}`))
+	}))
+	defer srv.Close()
+
+	_, portStr, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	restartedPort, err := strconv.Atoi(portStr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a := &app{}
+	eng := &polishEngineRun{tierID: polishTierFastID, ready: make(chan struct{}), done: make(chan struct{})}
+	// First run became ready on an old port.
+	a.polish.mu.Lock()
+	a.polish.engine = eng
+	a.polish.activePort = 18090
+	a.polish.mu.Unlock()
+	eng.markReady()
+
+	// Simulated crash-restart: resetReady runs before the new process boots on restartedPort.
+	eng.resetReady()
+	a.polish.mu.Lock()
+	a.polish.activePort = restartedPort
+	a.polish.mu.Unlock()
+
+	chat := &bundledPolishChat{
+		app:        a,
+		provider:   settings.Provider{ID: llm.Custom, Endpoint: polishEndpoint, Model: polishModelName},
+		httpClient: srv.Client(),
+	}
+
+	type result struct {
+		resp llm.Response
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		resp, cerr := chat.Chat(ctx, llm.Request{
+			Messages: []llm.Message{{Role: "user", Content: "<input>test</input>"}},
+		})
+		done <- result{resp, cerr}
+	}()
+
+	// Must remain blocked until the restarted process reports /health OK.
+	select {
+	case res := <-done:
+		t.Fatalf("Chat returned before restarted engine became ready: resp=%+v err=%v", res.resp, res.err)
+	case <-time.After(30 * time.Millisecond):
+	}
+
+	eng.markReady()
+	select {
+	case res := <-done:
+		if res.err != nil {
+			t.Fatalf("Chat failed after restart ready: %v", res.err)
+		}
+		if res.resp.Text != "<output>Recovered after restart.</output>" {
+			t.Fatalf("resp.Text = %q", res.resp.Text)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Chat timed out after restarted engine became ready")
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

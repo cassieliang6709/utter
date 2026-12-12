@@ -247,3 +247,56 @@ func TestPureSilenceWithSileroRemainsNoSpeech(t *testing.T) {
 		t.Fatalf("pure silence sent audio to ASR: lead=%d sent=%d timings.Sent=%v", leadN, sentN, end.Timings.Sent)
 	}
 }
+
+// TestStreamFinalLeadCapsLongPreSpeechSilence verifies that waiting in silence
+// for many seconds before speaking caps the lead audio prepended to Final to
+// maxFinalLeadBytes (3 s) while still preserving the trailing soft opening right
+// before the VAD gate opens.
+func TestStreamFinalLeadCapsLongPreSpeechSilence(t *testing.T) {
+	softOpening := tone(asr.BytesPerSecond/10, 220, 0.008) // ~-45 dBFS
+	st := &leadRecordingStreamer{final: "after long pause"}
+	h := newHarness(t, st, nil, func(_ *Config, s *settings.Settings) {
+		s.Audio.VAD.MaxHoldMS = 15000
+	})
+	// Gate stays closed for 8.0 s (80 frames), then opens on speech at frame 80..90.
+	h.vadModel = &fakeVAD{speaks: func(n int) bool { return n >= 80 && n < 90 }}
+	var pcm []byte
+	for i := range 90 {
+		switch {
+		case i < 65:
+			pcm = append(pcm, quietFrame...)
+		case i < 80:
+			pcm = append(pcm, softOpening...)
+		default:
+			pcm = append(pcm, frame...)
+		}
+	}
+	h.audio.file, h.audio.drained = pcm, make(chan struct{})
+	id := h.start()
+	select {
+	case <-h.audio.drained:
+	case <-time.After(5 * time.Second):
+		t.Fatal("recording did not drain")
+	}
+	h.m.Stop(id)
+	end := h.rec.wait(t)
+	if end.State != Done || end.Result != "after long pause" {
+		t.Fatalf("end = %+v", end)
+	}
+	st.mu.Lock()
+	rec := st.last
+	st.mu.Unlock()
+	rec.mu.Lock()
+	lead := append([]byte(nil), rec.lead...)
+	rec.mu.Unlock()
+
+	if len(lead) == 0 || len(lead) > maxFinalLeadBytes {
+		t.Fatalf("lead = %d bytes, want in (0, %d]", len(lead), maxFinalLeadBytes)
+	}
+	// The trailing 1.0 s of lead immediately precedes the gate pre-roll and
+	// must contain the boosted soft opening rather than the early 6.5 s silence.
+	tail := lead[len(lead)-asr.BytesPerSecond:]
+	if tailDB := vad.LevelDB(tail); tailDB <= vad.LevelDB(softOpening)+3 {
+		t.Fatalf("trailing lead was not the boosted soft opening: got %.1f dBFS (raw %.1f dBFS)", tailDB, vad.LevelDB(softOpening))
+	}
+}

@@ -165,13 +165,13 @@ final class WarmCapturePool: @unchecked Sendable {
     }
 
     /// Claims the parked engine if it matches `expectedDeviceID` and `rate`,
-    /// atomically redirecting future tap buffers to `onBuffer` and returning
-    /// the chronological pre-roll samples. Any mismatched or unhealthy warm
-    /// engine is torn down immediately before returning nil.
+    /// detaching the warm ring-buffer sink and returning the chronological
+    /// pre-roll samples so the caller can enqueue pre-roll before attaching its
+    /// live buffer sink. Any mismatched or unhealthy warm engine is torn down
+    /// immediately before returning nil.
     func claim(
         expectedDeviceID: AudioObjectID,
-        rate: Int,
-        onBuffer: @escaping (AVAudioPCMBuffer, Double) -> Void
+        rate: Int
     ) -> (handle: WarmEngineHandle, preRoll: [Float])? {
         queue.sync {
             guard state.isWarm else { return nil }
@@ -188,7 +188,7 @@ final class WarmCapturePool: @unchecked Sendable {
                 log("capture: discarded stale warm engine on \(handle.deviceName)")
                 return nil
             }
-            handle.setSink(onBuffer)
+            handle.setSink(nil)
             return (handle, claimed.preRoll)
         }
     }

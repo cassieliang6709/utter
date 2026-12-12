@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sgl-project/sglang-omni/Voxt/internal/llm"
@@ -65,6 +66,45 @@ func waitPolishHealth(ctx context.Context, port int, procDone <-chan struct{}) b
 	}
 }
 
+type polishEngineRun struct {
+	tierID      string
+	cancel      context.CancelFunc
+	readyMu     sync.Mutex
+	ready       chan struct{}
+	readyClosed bool
+	done        chan struct{}
+}
+
+func (e *polishEngineRun) readyChan() <-chan struct{} {
+	e.readyMu.Lock()
+	defer e.readyMu.Unlock()
+	if e.ready == nil {
+		e.ready = make(chan struct{})
+	}
+	return e.ready
+}
+
+func (e *polishEngineRun) markReady() {
+	e.readyMu.Lock()
+	defer e.readyMu.Unlock()
+	if e.ready == nil {
+		e.ready = make(chan struct{})
+	}
+	if !e.readyClosed {
+		close(e.ready)
+		e.readyClosed = true
+	}
+}
+
+func (e *polishEngineRun) resetReady() {
+	e.readyMu.Lock()
+	defer e.readyMu.Unlock()
+	if e.ready == nil || e.readyClosed {
+		e.ready = make(chan struct{})
+		e.readyClosed = false
+	}
+}
+
 // isBundledPolishProvider reports whether p points at Utter's bundled
 // voxt_polish_cpp custom provider endpoint.
 func isBundledPolishProvider(p settings.Provider) bool {
@@ -90,14 +130,22 @@ func (a *app) waitPolishEndpoint(ctx context.Context) (string, error) {
 			}
 		}
 		if eng != nil {
+			readyCh := eng.readyChan()
 			select {
-			case <-eng.ready:
+			case <-readyCh:
 			case <-eng.done:
 			case <-ctx.Done():
 				return "", ctx.Err()
 			}
 			a.polish.mu.Lock()
 			if a.polish.switching != nil || (a.polish.engine != nil && a.polish.engine != eng) {
+				a.polish.mu.Unlock()
+				continue
+			}
+			// If the engine crashed and began a restart while we woke up,
+			// eng.readyChan() now points to a fresh unclosed channel: loop and
+			// wait for the restarted process to become healthy.
+			if a.polish.engine == eng && eng.readyChan() != readyCh {
 				a.polish.mu.Unlock()
 				continue
 			}

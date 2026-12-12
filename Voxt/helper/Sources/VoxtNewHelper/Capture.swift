@@ -323,8 +323,8 @@ final class CaptureRun: @unchecked Sendable {
             usingDef = false
         }
 
-        var resumedPreRoll: [Float] = []
-        var resumedHandle: WarmEngineHandle?
+        var resumedPreRollCount = 0
+        var resumedDeviceName = ""
         let resumed: Bool = engineLock.withLock {
             if wasEnded { return true }
             let gen: Int = lock.withLock {
@@ -332,12 +332,14 @@ final class CaptureRun: @unchecked Sendable {
                 callbacksThisEngine = 0
                 return generation
             }
-            guard let claimed = warmPool.claim(expectedDeviceID: targetID, rate: rate, onBuffer: { [weak self] monoBuf, at in
-                self?.receiveMono(monoBuf, generation: gen, at: at)
-            }) else {
+            guard let claimed = warmPool.claim(expectedDeviceID: targetID, rate: rate) else {
                 return false
             }
             let handle = claimed.handle
+            if wasEnded {
+                handle.teardown()
+                return true
+            }
             lock.withLock {
                 engineHandle = handle
                 deviceID = handle.deviceID
@@ -348,8 +350,26 @@ final class CaptureRun: @unchecked Sendable {
                 callbacksThisEngine = 1
                 escalation.engineHeard()
             }
-            resumedHandle = handle
-            resumedPreRoll = claimed.preRoll
+            let now = monotonicMs()
+            let preRoll = claimed.preRoll
+            resumedPreRollCount = preRoll.count
+            resumedDeviceName = handle.deviceName
+            // Enqueue pre-roll on the serial capture queue BEFORE attaching the
+            // live tap sink so live callbacks can never overtake pre-roll samples.
+            queue.async { [weak self] in
+                guard let self, !self.wasEnded else { return }
+                self.sendStarted(at: now)
+                if !preRoll.isEmpty {
+                    let (fs, levels) = self.framer.push(preRoll)
+                    self.emit(fs, levels)
+                    if let maxSamples = self.maxSamples, self.framer.samplesSeen >= maxSamples {
+                        self.endAsync(reason: CaptureReason.maxSeconds)
+                    }
+                }
+            }
+            handle.setSink { [weak self] monoBuf, at in
+                self?.receiveMono(monoBuf, generation: gen, at: at)
+            }
             if !wasEnded {
                 startWatchers()
             }
@@ -359,21 +379,10 @@ final class CaptureRun: @unchecked Sendable {
         if wasEnded {
             return true
         }
-        if let handle = resumedHandle {
-            let now = monotonicMs()
-            let preRollMs = Int(Double(resumedPreRoll.count) * 1000.0 / Double(rate))
-            log("capture: resumed warm engine on \(handle.deviceName) with \(preRollMs) ms pre-roll")
-            queue.sync {
-                guard !self.wasEnded else { return }
-                self.sendStarted(at: now)
-                if !resumedPreRoll.isEmpty {
-                    let (fs, levels) = self.framer.push(resumedPreRoll)
-                    self.emit(fs, levels)
-                    if let maxSamples = self.maxSamples, self.framer.samplesSeen >= maxSamples {
-                        self.endAsync(reason: CaptureReason.maxSeconds)
-                    }
-                }
-            }
+        if !resumedDeviceName.isEmpty {
+            let preRollMs = Int(Double(resumedPreRollCount) * 1000.0 / Double(rate))
+            log("capture: resumed warm engine on \(resumedDeviceName) with \(preRollMs) ms pre-roll")
+            queue.sync {}
         }
         return true
     }
