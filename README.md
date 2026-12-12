@@ -27,12 +27,14 @@ Five Chinese recordings (7.4 s–38.7 s) replayed through the audio helper inste
 1. **Local LLM live-clean**: enables streaming polish when the LLM endpoint is `127.0.0.1` via `features.transcribe.liveCleanLocal` (default ON; upstream PR `sgl-project/sglang-omni#4643` defaults OFF).
 2. **Punctuation-tolerant reuse**: reuses already-polished chunks when final ASR differs from streaming text only by punctuation, whitespace, or casing, while preserving final ASR text in history.
 3. **Chunk-scoped dictionary filtering**: keeps live-clean active with > 30 dictionary entries by sending only terms matched in the current chunk.
-4. **Earlier pause segmentation**: lowers `asr.fast` chunk finalization threshold from 60 s to 20 s so long dictation only polishes the trailing segment on key release.
+4. **Earlier pause segmentation**: lowers `asr.fast` chunk finalization threshold from 60 s to 15 s so long dictation only polishes the trailing segment on key release (further lowering 0.6B median latency to 0.30 s in the 2026-11-28 remeasurement; see [UTTER.md](UTTER.md)).
 5. **GPU yield on key release**: pauses new local LLM requests and cancels unadopted in-flight requests on release so final ASR finishes first.
-6. **Minimal UI (`-tags utter`)**: keeps Home, History, Dictionary, Logs, and Language Model settings; hides Translation, Rewrite, Notes, Meetings, per-app rules, quick phrases, update checks, and non-Qwen3-ASR models.
-7. **Coexistence**: packaged as `Utter.app` (`dev.cassie.utter`) alongside official `Voxt.app`, sharing `~/Library/Application Support/VoxtNew`. Do not run both apps simultaneously because they bind the same hotkeys.
+6. **Minimal UI & dual-tier local polish (`-tags utter`)**: keeps Home, History, Dictionary, Logs, and Language Model settings; hides Translation, Rewrite, Notes, Meetings, per-app rules, quick phrases, update checks, and non-Qwen3-ASR models. Supports switching between the bundled 0.6B fast tier and 1.7B quality tier, plus 20 s warm-idle microphone keep-alive with default Bluetooth HFP avoidance.
+7. **Isolated storage & coexistence**: packaged as `Utter.app` (`dev.cassie.utter`) alongside official `Voxt.app` with isolated storage under `~/Library/Application Support/Utter` (`utter.db`, `utter.log`, `Utter Models`). Do not run both apps simultaneously if they bind the same hotkeys.
 
-Note: `sglang_omni_mlx/native` contains an experimental C++ cache for Qwen3-ASR positional encodings and prompt tokens that is **not** compiled into `Utter.app` (the bundled omni runtime is copied byte-for-byte from official `Voxt 2.1.3`).
+Note: `sglang_omni_mlx/native` contains a C++ cache for Qwen3-ASR positional encodings and prompt tokens. `scripts/build-utter.sh` defaults to official `Voxt.app`'s omni runtime; pass `OMNI_SRC=DIR` (built via `scripts/build-omni.sh --out DIR`) to bundle the runtime with the native ASR cache.
+
+An experimental iPhone app and keyboard extension live under [ios/](ios/README.md) (Apple on-device `SpeechTranscriber` + CPU `voxt_polish_cpp` clean-up).
 
 ## Build and test
 
