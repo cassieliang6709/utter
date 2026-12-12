@@ -21,13 +21,16 @@ targets:
     sources:
       - App
       - Shared
-      - path: Models
-        type: folder
-        buildPhase: resources
-      - path: build/iphoneos/lib/mlx.metallib
-        buildPhase: resources
-      - path: build/iphoneos/lib/default.metallib
-        buildPhase: resources
+      - path: Models/qwen3-0.6b-polish-v8b-q8_0.gguf
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Models
+      - path: Models/system_prompt.txt
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Models
     dependencies:
       - target: UtterKeyboard
       - sdk: Metal.framework
@@ -64,6 +67,56 @@ targets:
         NSMicrophoneUsageDescription: Utter records what you say to turn it into text on this iPhone.
         UILaunchScreen: {}
         CFBundleDisplayName: Utter
+  UtterProbe:
+    # Full GPU/self-test build with Qwen3-ASR 0.6B weights (680 MB), selftest WAVs,
+    # and Metal shader libraries for -selftest / -probe-background benchmarks.
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - path: Models
+        type: folder
+        buildPhase: resources
+      - path: build/iphoneos/lib/mlx.metallib
+        buildPhase: resources
+      - path: build/iphoneos/lib/default.metallib
+        buildPhase: resources
+    dependencies:
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: Accelerate.framework
+      - sdk: QuartzCore.framework
+      - sdk: AVFAudio.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.cassie.utter.ios.probe
+        PRODUCT_NAME: UtterProbe
+        SWIFT_OBJC_BRIDGING_HEADER: App/Support/Utter-Bridging-Header.h
+        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/core/include
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/build/iphoneos/lib
+        OTHER_LDFLAGS: -lUtterCore -lc++
+        CODE_SIGN_ENTITLEMENTS: App/Support/Utter.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: UtterProbe
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Utter records what you say to turn it into text on this iPhone.
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIBackgroundModes: audio
+        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
+    info:
+      path: App/Support/ProbeInfo.plist
+      properties:
+        UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.cassie.utter.ios.probe
+            CFBundleURLSchemes: [utter-probe]
+        NSMicrophoneUsageDescription: Utter records what you say to turn it into text on this iPhone.
+        UILaunchScreen: {}
+        CFBundleDisplayName: UtterProbe
   UtterKeyboard:
     type: app-extension
     platform: iOS
@@ -79,6 +132,8 @@ targets:
       path: Keyboard/Info.plist
       properties:
         CFBundleDisplayName: Utter
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController

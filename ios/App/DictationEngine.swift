@@ -144,13 +144,18 @@ final class AppleSpeech {
 
   /// 16 kHz mono samples, through a temporary WAV file.
   func transcribe(samples: [Float]) async throws -> String {
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent("dictation.wav")
+    guard !samples.isEmpty else { return "" }
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "dictation-\(UUID().uuidString).wav")
     let format = AVAudioFormat(
       commonFormat: .pcmFormatFloat32, sampleRate: Recorder.sampleRate, channels: 1,
       interleaved: false)!
     let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))!
     buffer.frameLength = AVAudioFrameCount(samples.count)
-    samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
+    samples.withUnsafeBufferPointer {
+      guard let base = $0.baseAddress else { return }
+      buffer.floatChannelData![0].update(from: base, count: samples.count)
+    }
     do {
       let file = try AVAudioFile(forWriting: url, settings: format.settings)
       try file.write(from: buffer)
@@ -220,6 +225,7 @@ private final class BufferConverter: @unchecked Sendable {
 /// The clean-up model with every layer on the CPU.
 final class CPUPolish {
   private let handle: OpaquePointer
+  private let lock = NSLock()
 
   /// Three threads by default: fastest on the iPhone SE 3 (two performance
   /// cores), measured against 2, 4 and 6 with -probe-threads.
@@ -246,6 +252,8 @@ final class CPUPolish {
   }
 
   func runWithStats(_ text: String) throws -> (text: String, stats: utter_polish_stats) {
+    lock.lock()
+    defer { lock.unlock() }
     var err = [CChar](repeating: 0, count: 512)
     var stats = utter_polish_stats()
     guard let out = utter_polish_run(handle, text, &stats, &err, err.count) else {

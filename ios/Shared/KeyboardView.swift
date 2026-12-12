@@ -71,15 +71,22 @@ private struct TalkKey: View {
     .gesture(
       DragGesture(minimumDistance: 0)
         .onChanged { _ in
-          guard !isPressed else { return }
+          guard state != .transcribing, !isPressed else { return }
           isPressed = true
           onDown()
         }
         .onEnded { _ in
+          guard isPressed else { return }
           isPressed = false
           onUp()
         }
     )
+    .onDisappear {
+      if isPressed {
+        isPressed = false
+        onUp()
+      }
+    }
     .accessibilityAddTraits(.isButton)
   }
 }
@@ -126,11 +133,18 @@ private struct RepeatingKey: View {
             }
           }
           .onEnded { _ in
-            timer?.invalidate()
-            timer = nil
+            stopRepeating()
           }
       )
+      .onDisappear {
+        stopRepeating()
+      }
       .accessibilityLabel(accessibilityLabel)
       .accessibilityAddTraits(.isButton)
+  }
+
+  private func stopRepeating() {
+    timer?.invalidate()
+    timer = nil
   }
 }

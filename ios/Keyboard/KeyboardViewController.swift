@@ -38,6 +38,14 @@ final class KeyboardViewController: UIInputViewController {
     refresh()
   }
 
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    if holding {
+      holding = false
+      DictationChannel.post(DictationChannel.stop)
+    }
+  }
+
   private func makeView() -> KeyboardView {
     KeyboardView(
       talkKeyState: talkKeyState,
@@ -50,11 +58,13 @@ final class KeyboardViewController: UIInputViewController {
   }
 
   private func show(_ state: KeyboardView.TalkKeyState) {
+    guard state != talkKeyState else { return }
     talkKeyState = state
     hosting?.rootView = makeView()
   }
 
   private func talkDown() {
+    guard talkKeyState != .transcribing else { return }
     guard hasFullAccess, DictationChannel.isAppListening(DictationChannel.read()) else {
       openApp()
       return

@@ -3,4 +3,5 @@ Models/
 *.xcodeproj/xcuserdata/
 Utter.xcodeproj/
 App/Support/Info.plist
+App/Support/ProbeInfo.plist
 Keyboard/Info.plist

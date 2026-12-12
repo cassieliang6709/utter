@@ -9,6 +9,7 @@ final class DictationController: ObservableObject {
   enum Phase { case loading, ready, recording, transcribing }
 
   @Published var phase = Phase.loading
+  @Published var loadFailed = false
   @Published var errorMessage: String?
   /// The in-app notepad: dictations are appended, and the keyboard can be tried here.
   @Published var text = ""
@@ -52,6 +53,9 @@ final class DictationController: ObservableObject {
   }
 
   func loadModels() async {
+    loadFailed = false
+    errorMessage = nil
+    phase = .loading
     let engine = self.engine
     do {
       try await Task.detached { try await engine.load() }.value
@@ -59,6 +63,7 @@ final class DictationController: ObservableObject {
       phase = .ready
       if keyboardSessionRequested { openKeyboardSession() }
     } catch {
+      loadFailed = true
       errorMessage = "模型加载失败：\(error.localizedDescription)"
     }
   }
@@ -139,11 +144,18 @@ final class DictationController: ObservableObject {
 
   func closeKeyboardSession() {
     heartbeat?.invalidate()
+    heartbeat = nil
     observers = []
     keyboardSessionOpen = false
     openedFromKeyboard = false
     sessionSecondsLeft = 0
-    if phase != .recording { recorder.stopEngine() }
+    if keyboardRecording {
+      keyboardRecording = false
+      let capture = endCapture()
+      capture.live?.cancel()
+      phase = .ready
+    }
+    if phase == .ready { recorder.stopEngine() }
     publish(.idle, heartbeat: .distantPast)
   }
 
@@ -154,18 +166,32 @@ final class DictationController: ObservableObject {
 
   private func beat() {
     sessionSecondsLeft = max(0, Int(sessionEnds.timeIntervalSinceNow))
-    if sessionSecondsLeft == 0 && phase != .recording {
+    if sessionSecondsLeft == 0 && phase == .ready {
       closeKeyboardSession()
       return
     }
-    publish(DictationChannel.read()?.phase ?? .idle)
+    let channelPhase: DictationChannel.Phase
+    switch phase {
+    case .recording: channelPhase = .recording
+    case .transcribing: channelPhase = .transcribing
+    default: channelPhase = lastPublishedPhase
+    }
+    publish(channelPhase)
   }
 
   /// Whether the recording in progress is the keyboard's.
   private var keyboardRecording = false
+  private var lastPublishedPhase = DictationChannel.Phase.idle
 
   private func keyboardStart() {
     guard phase == .ready else { return }
+    do {
+      try recorder.startEngine()
+    } catch {
+      errorMessage = "录音失败：\(error.localizedDescription)"
+      publish(.failed)
+      return
+    }
     beginCapture()
     phase = .recording
     keyboardRecording = true
@@ -175,7 +201,7 @@ final class DictationController: ObservableObject {
 
   private func keyboardStop() {
     guard phase == .recording, keyboardRecording else {
-      publish(.failed)
+      if phase != .transcribing { publish(.failed) }
       return
     }
     let released = Date()
@@ -186,10 +212,14 @@ final class DictationController: ObservableObject {
       let result = await transcribe(capture, releasedAt: released)
       sequence += 1
       publish(result == nil ? .failed : .done, text: result ?? "")
+      if !keyboardSessionOpen {
+        recorder.stopEngine()
+      }
     }
   }
 
   private func publish(_ phase: DictationChannel.Phase, text: String = "", heartbeat: Date = Date()) {
+    lastPublishedPhase = phase
     let old = DictationChannel.read()
     DictationChannel.write(
       .init(

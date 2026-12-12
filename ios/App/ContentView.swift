@@ -34,7 +34,17 @@ struct ContentView: View {
         .foregroundStyle(Theme.secondaryInk)
       }
       if let error = dictation.errorMessage {
-        Text(error).font(.footnote).foregroundStyle(Theme.recording)
+        HStack(spacing: 12) {
+          Text(error).font(.footnote).foregroundStyle(Theme.recording)
+          if dictation.loadFailed {
+            Spacer()
+            Button("重试") {
+              Task { await dictation.loadModels() }
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.accent)
+          }
+        }
       }
       TalkButton()
     }
@@ -140,15 +150,17 @@ private struct TalkButton: View {
   var body: some View {
     let title: String = {
       switch dictation.phase {
-      case .loading: return "加载中…"
+      case .loading: return dictation.loadFailed ? "加载失败" : "加载中…"
       case .ready: return "按住说话"
       case .recording: return "松开结束"
       case .transcribing: return "识别中…"
       }
     }()
     HStack(spacing: 10) {
-      if dictation.phase == .transcribing || dictation.phase == .loading {
+      if dictation.phase == .transcribing || (dictation.phase == .loading && !dictation.loadFailed) {
         ProgressView().tint(.white)
+      } else if dictation.loadFailed {
+        Image(systemName: "exclamationmark.triangle.fill")
       } else {
         Image(systemName: "mic.fill")
       }

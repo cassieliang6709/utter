@@ -14,7 +14,16 @@ final class Recorder {
   private var onBuffer: ((AVAudioPCMBuffer) -> Void)?
   /// Built from the first buffer's format (the tap thread only).
   private var converter: AVAudioConverter?
+  private var outFormat: AVAudioFormat?
+  private var wantsRunning = false
+  private var tapInstalled = false
+  private var interruptionObserver: NSObjectProtocol?
+  private var routeChangeObserver: NSObjectProtocol?
   private(set) var isRunning = false
+
+  deinit {
+    removeSessionObservers()
+  }
 
   func requestPermission() async -> Bool {
     await AVAudioApplication.requestRecordPermission()
@@ -22,32 +31,110 @@ final class Recorder {
 
   /// Starts the audio session and the engine; captures nothing yet.
   func startEngine() throws {
-    guard !isRunning else { return }
+    if isRunning && engine.isRunning { return }
+    wantsRunning = true
+    installSessionObservers()
+    try configureAndStartEngine()
+  }
+
+  private func configureAndStartEngine() throws {
     let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP])
+    // Omit .allowBluetoothHFP so AirPods stay in high-quality A2DP playback
+    // while the iPhone's built-in microphone handles dictation.
+    try session.setCategory(.playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker])
     try session.setActive(true)
     guard
-      let outFormat = AVAudioFormat(
+      let format = AVAudioFormat(
         commonFormat: .pcmFormatFloat32, sampleRate: Self.sampleRate, channels: 1,
         interleaved: false)
     else { throw NSError(domain: "Recorder", code: 1) }
+    outFormat = format
+    if tapInstalled {
+      engine.inputNode.removeTap(onBus: 0)
+      tapInstalled = false
+    }
+    if engine.isRunning {
+      engine.stop()
+    }
+    converter = nil
     // format: nil takes the bus's own format. Passing the inputNode's
     // outputFormat read here threw "Failed to create tap due to format
     // mismatch" on the iPhone SE 3 (48 kHz) and ended the app.
     engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
-      self?.append(buffer, outFormat: outFormat)
+      self?.append(buffer, outFormat: format)
     }
+    tapInstalled = true
     engine.prepare()
-    try engine.start()
-    isRunning = true
+    do {
+      try engine.start()
+      isRunning = true
+    } catch {
+      engine.inputNode.removeTap(onBus: 0)
+      tapInstalled = false
+      isRunning = false
+      throw error
+    }
   }
 
   func stopEngine() {
-    guard isRunning else { return }
-    engine.inputNode.removeTap(onBus: 0)
-    engine.stop()
+    wantsRunning = false
+    removeSessionObservers()
+    if tapInstalled {
+      engine.inputNode.removeTap(onBus: 0)
+      tapInstalled = false
+    }
+    if engine.isRunning || isRunning {
+      engine.stop()
+    }
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     isRunning = false
+  }
+
+  private func installSessionObservers() {
+    guard interruptionObserver == nil else { return }
+    let nc = NotificationCenter.default
+    interruptionObserver = nc.addObserver(
+      forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+    ) { [weak self] note in
+      self?.handleInterruption(note)
+    }
+    routeChangeObserver = nc.addObserver(
+      forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      self?.recoverIfNeeded()
+    }
+  }
+
+  private func removeSessionObservers() {
+    let nc = NotificationCenter.default
+    if let o = interruptionObserver {
+      nc.removeObserver(o)
+      interruptionObserver = nil
+    }
+    if let o = routeChangeObserver {
+      nc.removeObserver(o)
+      routeChangeObserver = nil
+    }
+  }
+
+  private func handleInterruption(_ note: Notification) {
+    guard
+      let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+      let type = AVAudioSession.InterruptionType(rawValue: raw)
+    else { return }
+    switch type {
+    case .began:
+      isRunning = false
+    case .ended:
+      recoverIfNeeded()
+    @unknown default:
+      break
+    }
+  }
+
+  private func recoverIfNeeded() {
+    guard wantsRunning, !engine.isRunning else { return }
+    try? configureAndStartEngine()
   }
 
   /// Starts capturing; onBuffer also gets each 16 kHz buffer until end().
@@ -65,7 +152,9 @@ final class Recorder {
     defer { lock.unlock() }
     capturing = false
     onBuffer = nil
-    return samples
+    let captured = samples
+    samples = []
+    return captured
   }
 
   private func append(_ buffer: AVAudioPCMBuffer, outFormat: AVAudioFormat) {

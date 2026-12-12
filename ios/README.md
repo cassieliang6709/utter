@@ -1,13 +1,17 @@
 # Utter for iPhone
 
-A SwiftUI app and a custom keyboard. Both engines run on the iPhone, in the
-app's process, through UtterCore's C interface (`core/include/utter_core.h`):
+A SwiftUI app and a custom keyboard. Production dictation runs fully on-device
+in the background (where iOS forbids GPU work):
 
-- **Speech recognition**: Qwen3-ASR 0.6B 4bit on MLX, compiled from
-  `sglang_omni_mlx/native` (the C++ code Voxt's `qwen3_asr_server` runs on the
-  Mac): only the transcriber and what it needs, without the HTTP server.
-- **Clean-up**: voxt-polish's `PolishEngine` on llama.cpp Metal, with the
-  GGUF, system prompt and n-gram speculative decoding Utter.app uses.
+- **Speech recognition**: Apple's on-device `SpeechTranscriber` (streaming while
+  speaking, falling back to `DictationTranscriber`).
+- **Clean-up**: voxt-polish's `PolishEngine` on llama.cpp CPU (3 threads +
+  n-gram speculative decoding), using the same 610 MB Qwen3-0.6B GGUF and system
+  prompt Utter.app ships.
+
+A separate `UtterProbe` target (`dev.cassie.utter.ios.probe`) bundles the 680 MB
+Qwen3-ASR 0.6B 4-bit MLX checkpoint, `selftest` WAVs, and Metal shader libraries
+for `-selftest` and `-probe-background` benchmarks.
 
 The keyboard does not record and loads no model. iOS gives keyboard
 extensions no microphone, and the two models do not fit a keyboard's memory
