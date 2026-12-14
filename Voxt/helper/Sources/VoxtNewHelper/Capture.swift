@@ -494,7 +494,7 @@ final class CaptureRun: @unchecked Sendable {
     /// capture.system: a tap on the default output, whose buffers go
     /// through receive() like the engine's; a new default output restarts it.
     private func startSystem() throws {
-        let tap = try SystemTap(ownPIDs: [getpid(), getppid()]) { [weak self] in
+        let tap = try SystemTap(systemTapPlan(ownPIDs: [getpid(), getppid()])) { [weak self] in
             guard let self else { return }
             self.queue.async { self.restart(reason: CaptureReason.configurationChange) }
         }
@@ -514,7 +514,7 @@ final class CaptureRun: @unchecked Sendable {
             return generation
         }
         do {
-            try tap.start { [weak self] b in self?.receive(b, generation: gen) }
+            try tap.start { [weak self] b, _ in self?.receive(b, generation: gen) }
         } catch {
             lock.withLock { if self.tap === tap { self.tap = nil } }
             tap.stop()

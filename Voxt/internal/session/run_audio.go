@@ -135,6 +135,9 @@ func (r *run) feed(st asr.Stream) chan streamEnd {
 		for {
 			pending, closed, err := r.pcm.next(r.ctx, off)
 			if err != nil {
+				if r.ctx.Err() == nil {
+					sendErr <- err
+				}
 				return
 			}
 			if len(pending) > 0 {
@@ -423,6 +426,17 @@ func (r *run) stopStreamReader(stream asr.Stream) bool {
 	}
 }
 
+// salvage is the text a stream whose Final failed had (asr.Salvager:
+// its pieces or its preview), else the preview the snapshot shows.
+func (r *run) salvage(st asr.Stream) string {
+	if sv, ok := st.(asr.Salvager); ok {
+		if text := strings.TrimSpace(sv.Salvage()); text != "" {
+			return text
+		}
+	}
+	return strings.TrimSpace(r.m.snapshot(r).Partial)
+}
+
 // vadParams are the local voice activity detection's parameters, and
 // false when the settings turn it off (settings.VAD).
 func (r *run) vadParams() (vad.Params, bool) {
@@ -544,6 +558,7 @@ func (r *run) captureParams() proto.CaptureParams {
 		MaxSeconds:                 float64(r.settings.Audio.MaxSeconds),
 		PreferBuiltInOverBluetooth: r.settings.Audio.PreferBuiltInOverBluetoothOn(),
 		KeepAliveSeconds:           r.settings.Audio.WarmKeepAliveSeconds(),
+		HoldSeconds:                bluetoothHold.Seconds(),
 	}
 }
 

@@ -2,6 +2,7 @@
   "name": "Utter",
   "identifier": "dev.cassie.utter",
   "version": "2.1.4",
+  "main": "./app",
   "copyright": "Copyright © 2026 Utter. Licensed under the Apache License 2.0.",
   "out": "build",
   "urlSchemes": [
@@ -16,6 +17,7 @@
   "macos": {
     "minimumSystemVersion": "15.0",
     "infoPlist": {
+      "CFBundleDevelopmentRegion": "en",
       "LSApplicationCategoryType": "public.app-category.productivity",
       "NSMicrophoneUsageDescription": "Utter records your voice while you use its shortcut, and recognises it locally on this Mac. 录音仅在你使用快捷键时进行，在你的 Mac 本地识别，不上传云端。",
       "NSAudioCaptureUsageDescription": "Utter optionally captures audio for local speech recognition on this Mac. Utter 在本机进行本地语音识别。",

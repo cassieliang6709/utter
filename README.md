@@ -29,7 +29,7 @@ Five Chinese recordings (7.4 s–38.7 s) replayed through the audio helper inste
 3. **Chunk-scoped dictionary filtering**: keeps live-clean active with > 30 dictionary entries by sending only terms matched in the current chunk.
 4. **Earlier pause segmentation**: lowers `asr.fast` chunk finalization threshold from 60 s to 15 s so long dictation only polishes the trailing segment on key release (further lowering 0.6B median latency to 0.30 s in the 2026-11-28 remeasurement; see [UTTER.md](UTTER.md)).
 5. **GPU yield on key release**: pauses new local LLM requests and cancels unadopted in-flight requests on release so final ASR finishes first.
-6. **Minimal UI & dual-tier local polish (`-tags utter`)**: keeps Home, History, Dictionary, Logs, and Language Model settings; hides Translation, Rewrite, Notes, Meetings, per-app rules, quick phrases, update checks, and non-Qwen3-ASR models. Supports switching between the bundled 0.6B fast tier and 1.7B quality tier, plus 20 s warm-idle microphone keep-alive with default Bluetooth HFP avoidance.
+6. **Minimal UI & dual-tier local polish (`-tags utter`)**: keeps Home, History, Transcribe, Dictionary, Logs, and Language Model settings; hides Translation, Rewrite, Notes, Meetings, per-app rules, quick phrases, update checks, and non-Qwen3-ASR models. Supports switching between the bundled 0.6B fast tier and 1.7B quality tier, plus 20 s warm-idle microphone keep-alive with default Bluetooth HFP avoidance.
 7. **Isolated storage & coexistence**: packaged as `Utter.app` (`dev.cassie.utter`) alongside official `Voxt.app` with isolated storage under `~/Library/Application Support/Utter` (`utter.db`, `utter.log`, `Utter Models`). Do not run both apps simultaneously if they bind the same hotkeys.
 
 Note: `sglang_omni_mlx/native` contains a C++ cache for Qwen3-ASR positional encodings and prompt tokens. `scripts/build-utter.sh` defaults to official `Voxt.app`'s omni runtime; pass `OMNI_SRC=DIR` (built via `scripts/build-omni.sh --out DIR`) to bundle the runtime with the native ASR cache.
@@ -51,7 +51,7 @@ scripts/build-utter.sh
 ```bash
 scripts/check.sh
 CGO_ENABLED=0 go test ./...
-CGO_ENABLED=0 go test -tags utter -run TestUtterProfile .
+CGO_ENABLED=0 go test -tags utter -run TestUtterProfile ./app
 ```
 
 ## Upstream

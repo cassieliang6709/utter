@@ -73,7 +73,7 @@ scripts/build-utter.sh
 ```sh
 scripts/check.sh
 CGO_ENABLED=0 go test ./...
-CGO_ENABLED=0 go test -tags utter -run TestUtterProfile .
+CGO_ENABLED=0 go test -tags utter -run TestUtterProfile ./app
 ```
 
 不带标签时全部测试检查上游界面。带 `-tags utter` 时只跑 `TestUtterProfile*`：其余界面测试断言的是被隐藏的页面，在精简版里本来就会失败。

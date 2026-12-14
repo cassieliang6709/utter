@@ -145,8 +145,8 @@ func (r *run) recoverSoftStreamSpeech() (dsp.File, bool) {
 	if !vadOn {
 		return dsp.File{}, false
 	}
-	raw := r.pcm.bytes()
-	if len(raw) == 0 {
+	raw, err := r.pcm.bytes()
+	if err != nil || len(raw) == 0 {
 		return dsp.File{}, false
 	}
 	f := dsp.ProcessFile(raw, asr.SampleRate, dp, vp)
