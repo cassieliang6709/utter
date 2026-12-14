@@ -1,7 +1,7 @@
 {
   "name": "Utter",
   "identifier": "dev.cassie.utter",
-  "version": "2.1.4",
+  "version": "2.2.0",
   "main": "./app",
   "copyright": "Copyright © 2026 Utter. Licensed under the Apache License 2.0.",
   "out": "build",
@@ -19,9 +19,9 @@
     "infoPlist": {
       "CFBundleDevelopmentRegion": "en",
       "LSApplicationCategoryType": "public.app-category.productivity",
-      "NSMicrophoneUsageDescription": "Utter records your voice while you use its shortcut, and recognises it locally on this Mac. 录音仅在你使用快捷键时进行，在你的 Mac 本地识别，不上传云端。",
-      "NSAudioCaptureUsageDescription": "Utter optionally captures audio for local speech recognition on this Mac. Utter 在本机进行本地语音识别。",
-      "NSSpeechRecognitionUsageDescription": "System dictation recognises your voice with macOS's own speech recognition, on this Mac: the audio never leaves it. 系统听写用 macOS 自带的语音识别在这台 Mac 上识别你的声音：音频不会离开这台 Mac。"
+      "NSMicrophoneUsageDescription": "Utter records your voice while you use its shortcut, and recognises it locally on this Mac.",
+      "NSAudioCaptureUsageDescription": "Utter optionally captures audio for local speech recognition on this Mac.",
+      "NSSpeechRecognitionUsageDescription": "System dictation recognises your voice with macOS's own speech recognition, on this Mac: the audio never leaves it."
     },
     "entitlements": "helper/Support/app.entitlements",
     "helperEntitlements": {

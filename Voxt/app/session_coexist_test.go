@@ -535,6 +535,7 @@ func TestTranscribeLeavesAnIdleRewriteCardOpen(t *testing.T) {
 	tr.setText("dictated words")
 	tap(a, "transcribe/0", textEditApp)
 	a.pump("recording", func() bool { return a.sess.Kind == store.KindTranscribe && a.sess.State == session.Recording })
+	a.speak()
 	tap(a, "transcribe/0", textEditApp)
 	a.pump("the transcription's end", func() bool { return a.sess.State.Ended() })
 	if p := a.pasted(); len(p) != 1 || p[0].Text != "dictated words" {
@@ -564,6 +565,7 @@ func TestTranslateWithoutCardLeavesTheRewriteCard(t *testing.T) {
 	if !a.box.open || !a.box.shown {
 		t.Fatalf("the Rewrite card while translating: open %v shown %v", a.box.open, a.box.shown)
 	}
+	a.speak()
 	tap(a, "translate/0", textEditApp)
 	a.pump("the translation's end", func() bool { return a.sess.State.Ended() })
 	if p := a.pasted(); len(p) != 1 || p[0].Text != "早上好。" {
@@ -604,6 +606,7 @@ func TestTranslateWithoutCardWhileRewriteStreams(t *testing.T) {
 	if a.bgID == "" || !a.bgSess.State.Live() || a.ov.mode != ovAnswer || a.ov.frame != frame {
 		t.Fatalf("recording: bg=%q mode=%s frame=%v (was %v)", a.bgID, a.ov.mode, a.ov.frame, frame)
 	}
+	a.speak()
 	tap(a, "translate/0", textEditApp)
 	a.pump("the translation's end", func() bool { return a.sess.State.Ended() })
 	if p := a.pasted(); len(p) != 1 || p[0].Text != "早上好。" {
