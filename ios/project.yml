@@ -19,8 +19,12 @@ targets:
     type: application
     platform: iOS
     sources:
-      - App
+      - path: App
+        excludes:
+          - Support/ProbeInfo.plist
       - Shared
+      - path: build/iphoneos/lib/default.metallib
+        buildPhase: resources
       - path: Models/qwen3-0.6b-polish-v8b-q8_0.gguf
         buildPhase:
           copyFiles:
@@ -73,7 +77,9 @@ targets:
     type: application
     platform: iOS
     sources:
-      - App
+      - path: App
+        excludes:
+          - Support/Info.plist
       - Shared
       - path: Models
         type: folder
