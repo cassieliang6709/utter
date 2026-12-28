@@ -1,5 +1,13 @@
 import SwiftUI
 
+final class KeyboardViewModel: ObservableObject {
+  @Published var talkKeyState: KeyboardView.TalkKeyState
+
+  init(talkKeyState: KeyboardView.TalkKeyState = .ready) {
+    self.talkKeyState = talkKeyState
+  }
+}
+
 /// The keyboard's face: one big talk key and a row of space, delete and
 /// return. The keyboard extension hosts it; the app shows it with
 /// -preview-keyboard for design checks.
@@ -19,7 +27,7 @@ struct KeyboardView: View {
     }
   }
 
-  var talkKeyState: TalkKeyState
+  @ObservedObject var model: KeyboardViewModel
   /// iOS asks for a globe key on devices without a system one; nil hides it.
   var globeKey: AnyView?
   var onTalkDown: () -> Void = {}
@@ -28,9 +36,45 @@ struct KeyboardView: View {
   var onDelete: () -> Void = {}
   var onReturn: () -> Void = {}
 
+  init(
+    model: KeyboardViewModel,
+    globeKey: AnyView? = nil,
+    onTalkDown: @escaping () -> Void = {},
+    onTalkUp: @escaping () -> Void = {},
+    onSpace: @escaping () -> Void = {},
+    onDelete: @escaping () -> Void = {},
+    onReturn: @escaping () -> Void = {}
+  ) {
+    self.model = model
+    self.globeKey = globeKey
+    self.onTalkDown = onTalkDown
+    self.onTalkUp = onTalkUp
+    self.onSpace = onSpace
+    self.onDelete = onDelete
+    self.onReturn = onReturn
+  }
+
+  init(
+    talkKeyState: TalkKeyState,
+    globeKey: AnyView? = nil,
+    onTalkDown: @escaping () -> Void = {},
+    onTalkUp: @escaping () -> Void = {},
+    onSpace: @escaping () -> Void = {},
+    onDelete: @escaping () -> Void = {},
+    onReturn: @escaping () -> Void = {}
+  ) {
+    self.model = KeyboardViewModel(talkKeyState: talkKeyState)
+    self.globeKey = globeKey
+    self.onTalkDown = onTalkDown
+    self.onTalkUp = onTalkUp
+    self.onSpace = onSpace
+    self.onDelete = onDelete
+    self.onReturn = onReturn
+  }
+
   var body: some View {
     VStack(spacing: 8) {
-      TalkKey(state: talkKeyState, onDown: onTalkDown, onUp: onTalkUp)
+      TalkKey(state: model.talkKeyState, onDown: onTalkDown, onUp: onTalkUp)
       HStack(spacing: 6) {
         if let globeKey { globeKey.frame(maxWidth: 52) }
         KeyButton(title: "空格", action: onSpace).frame(maxWidth: .infinity)
@@ -50,7 +94,6 @@ private struct TalkKey: View {
   var state: KeyboardView.TalkKeyState
   var onDown: () -> Void
   var onUp: () -> Void
-  @State private var isPressed = false
 
   var body: some View {
     let isRecording = state == .recording
@@ -68,26 +111,15 @@ private struct TalkKey: View {
     .background(isRecording ? Theme.recording : Theme.accent, in: .rect(cornerRadius: 12))
     .opacity(state == .transcribing ? 0.85 : 1)
     .contentShape(.rect)
-    .gesture(
-      DragGesture(minimumDistance: 0)
-        .onChanged { _ in
-          guard state != .transcribing, !isPressed else { return }
-          isPressed = true
-          onDown()
-        }
-        .onEnded { _ in
-          guard isPressed else { return }
-          isPressed = false
-          onUp()
-        }
+    .accessibilityHidden(true)
+    .overlay(
+      HoldTouchOverlay(
+        isEnabled: state != .transcribing,
+        accessibilityLabel: state.title,
+        onDown: onDown,
+        onUp: onUp
+      )
     )
-    .onDisappear {
-      if isPressed {
-        isPressed = false
-        onUp()
-      }
-    }
-    .accessibilityAddTraits(.isButton)
   }
 }
 
@@ -123,24 +155,25 @@ private struct RepeatingKey: View {
       .background(Theme.surface, in: .rect(cornerRadius: 8))
       .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.line))
       .contentShape(.rect)
-      .gesture(
-        DragGesture(minimumDistance: 0)
-          .onChanged { _ in
+      .accessibilityHidden(true)
+      .overlay(
+        HoldTouchOverlay(
+          accessibilityLabel: accessibilityLabel,
+          onDown: {
             guard timer == nil else { return }
             action()
             timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in
               timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in action() }
             }
-          }
-          .onEnded { _ in
+          },
+          onUp: {
             stopRepeating()
           }
+        )
       )
       .onDisappear {
         stopRepeating()
       }
-      .accessibilityLabel(accessibilityLabel)
-      .accessibilityAddTraits(.isButton)
   }
 
   private func stopRepeating() {

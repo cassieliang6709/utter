@@ -3,6 +3,7 @@ import SwiftUI
 /// The notepad, the keyboard session switch and the talk button (ios/DESIGN.md).
 struct ContentView: View {
   @EnvironmentObject private var dictation: DictationController
+  @Environment(\.scenePhase) private var scenePhase
   @State private var showsMetrics = false
 
   var body: some View {
@@ -51,6 +52,9 @@ struct ContentView: View {
     .padding(.horizontal, 20)
     .padding(.bottom, 12)
     .background(Theme.background)
+    .onChange(of: scenePhase) { _, phase in
+      if phase != .active { dictation.appDidLeaveForeground() }
+    }
   }
 }
 
@@ -172,11 +176,14 @@ private struct TalkButton: View {
     .background(dictation.isRecording ? Theme.recording : Theme.accent, in: .capsule)
     .opacity(dictation.phase == .ready || dictation.isRecording ? 1 : 0.7)
     .contentShape(.capsule)
-    .gesture(
-      DragGesture(minimumDistance: 0)
-        .onChanged { _ in dictation.pressBegan() }
-        .onEnded { _ in dictation.pressEnded() }
+    .accessibilityHidden(true)
+    .overlay(
+      HoldTouchOverlay(
+        isEnabled: dictation.phase == .ready || dictation.isRecording,
+        accessibilityLabel: title,
+        onDown: { dictation.pressBegan() },
+        onUp: { dictation.pressEnded() }
+      )
     )
-    .accessibilityAddTraits(.isButton)
   }
 }

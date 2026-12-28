@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 /// Hold-to-talk in the app, and the keyboard's session: while one is open the
 /// recorder keeps running in the background and the keyboard's Start and Stop
@@ -70,43 +71,85 @@ final class DictationController: ObservableObject {
 
   // MARK: In-app hold to talk
 
-  /// Set on the first touch, so the drag's repeated changes start one recording.
-  private var pressing = false
-  /// The finger lifted before the recorder had started.
-  private var releasedEarly = false
+  /// Monotonic token pairing each in-app pressBegan with its pressEnded.
+  private var holdToken = 0
+  private var requestingPermission = false
+  /// Keeps the foreground audio engine warm briefly between consecutive in-app holds.
+  private var idleStopTask: Task<Void, Never>?
+  private let idleWarmSeconds: UInt64 = 30
 
   func pressBegan() {
-    guard phase == .ready, !pressing else { return }
-    pressing = true
-    releasedEarly = false
+    guard phase == .ready, !requestingPermission else { return }
+    idleStopTask?.cancel()
+    idleStopTask = nil
+    errorMessage = nil
+
+    guard recorder.hasPermission else {
+      requestingPermission = true
+      Task {
+        defer { requestingPermission = false }
+        let granted = await recorder.requestPermission()
+        if !granted {
+          errorMessage = "没有麦克风权限，请在设置里打开"
+        }
+      }
+      return
+    }
+
+    holdToken += 1
+    let token = holdToken
+    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    beginCapture()
+    phase = .recording
+
+    if recorder.isRunning { return }
+    let recorder = self.recorder
     Task {
-      defer {
-        pressing = false
-        if releasedEarly { pressEnded() }
-      }
-      guard await recorder.requestPermission() else {
-        errorMessage = "没有麦克风权限，请在设置里打开"
-        return
-      }
       do {
-        try recorder.startEngine()
-        beginCapture()
-        errorMessage = nil
-        phase = .recording
+        try await recorder.startEngineAsync()
+        if self.holdToken != token {
+          self.scheduleIdleEngineStop()
+        }
       } catch {
-        errorMessage = "录音失败：\(error.localizedDescription)"
+        guard self.holdToken == token, self.phase == .recording, !self.keyboardRecording else { return }
+        let capture = self.endCapture()
+        capture.live?.cancel()
+        self.phase = .ready
+        self.errorMessage = "录音失败：\(error.localizedDescription)"
       }
     }
   }
 
   func pressEnded() {
-    if pressing && phase != .recording { releasedEarly = true }
     guard phase == .recording, !keyboardRecording else { return }
+    holdToken += 1
+    UIImpactFeedbackGenerator(style: .light).impactOccurred()
     let capture = endCapture()
-    if !keyboardSessionOpen { recorder.stopEngine() }
+    scheduleIdleEngineStop()
     Task {
       guard let result = await transcribe(capture, releasedAt: Date()) else { return }
       text += (text.isEmpty || text.hasSuffix("\n") ? "" : "\n") + result
+    }
+  }
+
+  func appDidLeaveForeground() {
+    if phase == .recording, !keyboardRecording {
+      pressEnded()
+    }
+    guard !keyboardSessionOpen else { return }
+    idleStopTask?.cancel()
+    idleStopTask = nil
+    recorder.stopEngineAsync()
+  }
+
+  private func scheduleIdleEngineStop() {
+    idleStopTask?.cancel()
+    guard !keyboardSessionOpen else { return }
+    let seconds = idleWarmSeconds
+    idleStopTask = Task {
+      try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+      guard !Task.isCancelled, !self.keyboardSessionOpen, self.phase != .recording else { return }
+      self.recorder.stopEngineAsync()
     }
   }
 
@@ -124,7 +167,9 @@ final class DictationController: ObservableObject {
         errorMessage = "没有麦克风权限，请在设置里打开"
         return
       }
-      do { try recorder.startEngine() } catch {
+      idleStopTask?.cancel()
+      idleStopTask = nil
+      do { try await recorder.startEngineAsync() } catch {
         errorMessage = "录音失败：\(error.localizedDescription)"
         return
       }
@@ -155,7 +200,7 @@ final class DictationController: ObservableObject {
       capture.live?.cancel()
       phase = .ready
     }
-    if phase == .ready { recorder.stopEngine() }
+    if phase == .ready { recorder.stopEngineAsync() }
     publish(.idle, heartbeat: .distantPast)
   }
 
@@ -185,18 +230,26 @@ final class DictationController: ObservableObject {
 
   private func keyboardStart() {
     guard phase == .ready else { return }
-    do {
-      try recorder.startEngine()
-    } catch {
-      errorMessage = "录音失败：\(error.localizedDescription)"
-      publish(.failed)
-      return
-    }
     beginCapture()
     phase = .recording
     keyboardRecording = true
     extendSession()
     publish(.recording)
+    if recorder.isRunning { return }
+    let recorder = self.recorder
+    Task {
+      do {
+        try await recorder.startEngineAsync()
+      } catch {
+        guard self.keyboardRecording else { return }
+        self.keyboardRecording = false
+        let capture = self.endCapture()
+        capture.live?.cancel()
+        self.phase = .ready
+        self.errorMessage = "录音失败：\(error.localizedDescription)"
+        self.publish(.failed)
+      }
+    }
   }
 
   private func keyboardStop() {
@@ -213,7 +266,7 @@ final class DictationController: ObservableObject {
       sequence += 1
       publish(result == nil ? .failed : .done, text: result ?? "")
       if !keyboardSessionOpen {
-        recorder.stopEngine()
+        recorder.stopEngineAsync()
       }
     }
   }
@@ -253,7 +306,8 @@ final class DictationController: ObservableObject {
           format: "%.1f 秒录音 · 松开到出字 %.0f ms（识别 %.0f，润色 %.0f）· %.0f MB",
           Double(samples.count) / Recorder.sampleRate, total, t.speechMilliseconds,
           t.polishMilliseconds, Memory.footprintMB()))
-      return t.polishedText.isEmpty ? nil : t.polishedText
+      let output = t.polishedText.isEmpty ? t.recognisedText : t.polishedText
+      return output.isEmpty ? nil : output
     } catch {
       errorMessage = "识别失败：\(error.localizedDescription)"
       return nil

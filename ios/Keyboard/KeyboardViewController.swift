@@ -6,11 +6,11 @@ import UIKit
 /// DictationChannel). With no app session listening, the talk key opens the
 /// app to start one.
 final class KeyboardViewController: UIInputViewController {
+  private let model = KeyboardViewModel()
   private var hosting: UIHostingController<KeyboardView>?
   private var observer: DarwinObserver?
   private var insertedSequence = DictationChannel.read()?.sequence ?? 0
   private var holding = false
-  private var talkKeyState = KeyboardView.TalkKeyState.ready
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -48,7 +48,7 @@ final class KeyboardViewController: UIInputViewController {
 
   private func makeView() -> KeyboardView {
     KeyboardView(
-      talkKeyState: talkKeyState,
+      model: model,
       globeKey: needsInputModeSwitchKey ? AnyView(GlobeKey(controller: self)) : nil,
       onTalkDown: { [weak self] in self?.talkDown() },
       onTalkUp: { [weak self] in self?.talkUp() },
@@ -58,18 +58,18 @@ final class KeyboardViewController: UIInputViewController {
   }
 
   private func show(_ state: KeyboardView.TalkKeyState) {
-    guard state != talkKeyState else { return }
-    talkKeyState = state
-    hosting?.rootView = makeView()
+    guard state != model.talkKeyState else { return }
+    model.talkKeyState = state
   }
 
   private func talkDown() {
-    guard talkKeyState != .transcribing else { return }
+    guard model.talkKeyState != .transcribing else { return }
     guard hasFullAccess, DictationChannel.isAppListening(DictationChannel.read()) else {
       openApp()
       return
     }
     holding = true
+    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     show(.recording)
     DictationChannel.post(DictationChannel.start)
   }
@@ -77,6 +77,7 @@ final class KeyboardViewController: UIInputViewController {
   private func talkUp() {
     guard holding else { return }
     holding = false
+    UIImpactFeedbackGenerator(style: .light).impactOccurred()
     show(.transcribing)
     DictationChannel.post(DictationChannel.stop)
   }

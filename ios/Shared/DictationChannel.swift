@@ -16,7 +16,7 @@ enum DictationChannel {
   static let changed = "dev.cassie.utter.ios.changed"
 
   /// A heartbeat older than this means iOS suspended the app or the session ended.
-  static let heartbeatTimeout: TimeInterval = 3
+  static let heartbeatTimeout: TimeInterval = 6
 
   enum Phase: String, Codable { case idle, recording, transcribing, done, failed }
 
